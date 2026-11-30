@@ -1,6 +1,6 @@
 # Design: Mayfly Pond
 
-Status: agreed on 2026-11-30. Step 2 of the [plan](#plan) is next.
+Status: agreed on 2026-11-30. The image builds for both architectures and meets its policies. Booting it in a VM, and CI, are written and have yet to pass: see the [plan](#plan).
 
 A Pond is a small box that stays on at home and runs Mayfly, so a maker's apps keep answering when their laptop closes. It runs the same Mayfly and the same app contract as a laptop, so an app moves between a laptop, a Pond and Enterprise unchanged. It has no screen: the owner sets it up and uses it from their phone.
 
@@ -32,7 +32,7 @@ flowchart LR
 | Containers | Rootless Podman under one user | **Yes.** `mayfly`, with lingering, so its pods run with nobody logged in |
 | App pods | Quadlet units | **No.** Mayfly already owns its pods through `podman kube play`, and the units would be a second owner. Podman's own `podman-restart.service` brings the pods back at boot. See [Options considered](#options-considered) |
 | Mayfly | Headless shell as a systemd service | **Yes.** Node 24 from Fedora's `nodejs24`, shipped inside the OS image |
-| Network | Tailscale, loopback ports, firewall, SELinux enforcing | **Yes.** Install firewalld and Avahi: the base image has neither. No SSH server |
+| Network | Tailscale, loopback ports, firewall, SELinux enforcing | **Yes.** The base image brings Avahi and an SSH server, and no firewall: firewalld goes in and the SSH server comes out |
 | Backups | restic to S3-compatible storage | **Yes** |
 | Signing | Sigstore | **With a key pair, not keyless.** The box's container policy can't match the identity GitHub Actions signs with. `podman push` signs in the format the policy reads |
 
@@ -168,6 +168,7 @@ A lost owner's phone can do what the owner can until it's forgotten from another
 
 ## Security
 
+- **Checked, not trusted.** [`policy/`](../policy) pins what the image is: the packages it adds to Fedora's, the units that start, its setuid files and capabilities, its accounts and its firewall. A change to any of them fails the build until someone has read it and written it down there.
 - **Three gates, as on a laptop.** The tailnet decides which devices connect, pairing decides which of them are the owner's, and Dex still signs people in to every app.
 - **No way in but the page.** The image runs no SSH server and no account has a password. Tests run in a VM, which hands the box a unit to run as a systemd credential, through its virtual firmware.
 - **The SSD isn't encrypted.** A Pi has no TPM to hold the key, and a key on the same SSD protects nothing. Whoever takes the box reads what's on it: API keys, the mail password, sign-in passwords, the box's Tailscale key, and the bucket's keys and backup password, so the backups too. The owner removes the machine from the tailnet and changes the rest. We accept that on a Pi. An x86 box with a TPM could encrypt.
@@ -192,6 +193,7 @@ At their limits, an app takes 384 MiB (the app 256, its two proxies 64 each), De
 | Mayfly in a container | It needs the user's Podman socket and Tailscale's CLI, the same access with more moving parts | no |
 | A Tailscale auth key written by `pond-flash` | Nothing on the LAN at all, but setup moves to the computer and the key sits on the boot partition | later, as an option |
 | HTTPS on the LAN, self-signed | The phone warns, and the owner learns to click through | no |
+| Tailscale from its own repository | Its package is two releases ahead of Fedora's, 1.104 against 1.102, and Tailscale is the box's front door. But it's a second source of packages to trust | not yet. Worth another look |
 | A model on the box | A Pi can't run a useful one | no |
 
 ## Verified and assumed
@@ -218,7 +220,12 @@ Checked on 2026-11-30.
 | `podman-restart.service` brings Mayfly's pods back at boot | assumed | Show it in the VM |
 | Mayfly's copy of an app's records is whole while the app writes | verified | `copyStore` in the runtime uses SQLite's `VACUUM INTO` |
 | The controller and the phone server don't depend on Podman Desktop | verified | Their imports |
-| Fedora 45 has Podman 6.1, `nodejs24` 24.22, Tailscale 1.102, restic 0.19, greenboot 0.16, firewalld, Avahi and `nss-mdns` | verified | Fedora's package metadata. Tailscale's own repo has aarch64 too |
+| Fedora bootc 45 brings Podman 6.2 and Avahi, and Fedora has `nodejs24` 24.22, Tailscale 1.102, greenboot 0.16, firewalld and restic 0.19 | verified | The image is built with all but restic |
+| The image builds for x86_64 and aarch64, and both meet the same policy | verified | `pixi run check-image` on x86_64, and the aarch64 image built and checked under emulation |
+| Fedora bootc turns on an SSH server, its own update timer, and a timer that tells Fedora's mirrors each week that the system exists | verified | The image's facts. The Pond turns all three off |
+| dnf brings npm and more along with Node, unless weak dependencies are off | verified | The image's facts, before and after |
+| greenboot's part of GRUB's configuration is in the image, where bootupd picks it up | verified | `08_greenboot.cfg` among bootupd's static configs |
+| grype can check the image for known vulnerabilities | no | It has no Fedora data: it matched none of the image's packages. `dnf check-upgrade --security` asks Fedora instead |
 | Tailscale's operator can run Serve without root, and Tailscale works with SELinux enforcing | verified | Tailscale's docs. Only Tailscale SSH has trouble with SELinux |
 | Tailscale keys expire after 180 days by default, and `tailscale status --json` reports the date | verified | Tailscale's docs, and `KeyExpiry` in its source |
 | Mayfly works on Podman 6 | assumed | Its tests run on 5.8 |
@@ -226,6 +233,7 @@ Checked on 2026-11-30.
 | A passkey works on the box's tailnet name | verified, on paper | `ts.net` is on the Public Suffix List. Untested in a browser |
 | GitHub's arm64 runners work for private repos | verified | GitHub changelog, 2026-01-29: 2 vCPUs and 8 GB |
 | Building a disk image needs root | verified | bootc-image-builder needs loop devices and mounts |
+| A throwaway VM can stand in for root, so nothing on the host needs it | assumed | `vm/disk.sh` partitioned the disk and began writing the image before it ran out of time on a busy machine. For CI to show |
 
 ## Decisions
 
@@ -243,7 +251,7 @@ Made on 2026-11-30.
 
 ## Plan
 
-1. This design, reviewed.
-2. An image for x86_64 and aarch64: Fedora bootc 45, Tailscale, Avahi, firewalld, no SSH server, the `mayfly` user and a placeholder Mayfly service that answers `/healthz` on loopback. Booted as a qcow2 in QEMU on x86_64, reachable as `pond.local`, health check passing. It also shows a test pod coming back after a reboot, which the Quadlet verdict rests on.
-3. CI building both architectures natively, on `ubuntu-24.04` and `ubuntu-24.04-arm`.
+1. ~~This design, reviewed.~~ Done.
+2. An image for x86_64 and aarch64: Fedora bootc 45, Tailscale, Avahi, firewalld, no SSH server, the `mayfly` user and a placeholder Mayfly service that answers `/healthz` on loopback. Done, and held to [`policy/`](../policy) for both. Booting it in QEMU on x86_64 is written, in [`vm/`](../vm), and has yet to pass: reachable as `pond.local`, health check passing, a test pod back after a reboot, and nothing else reachable.
+3. CI building both architectures natively, on `ubuntu-24.04` and `ubuntu-24.04-arm`, and booting the x86_64 image. Written, and waiting for its first run.
 4. Then, on a Pi: the Pi disk image, greenboot, signing, first boot and recovery, and the mayfly repo's changes.
