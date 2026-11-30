@@ -1,10 +1,10 @@
 # Design: Mayfly Pond
 
-Status: agreed on 2026-11-30. The image builds for both architectures and meets its policies. Booting it in a VM, and CI, are written and have yet to pass: see the [plan](#plan).
+Status: agreed on 2026-11-30, with a VM appliance added the same day. The image builds for both architectures and meets its policies in CI. CI boots it in a VM, where it found the firewall loading its rules after the network was up: fixed, and waiting on CI again. Mayfly's pond shell runs headless, and is on its way into the image: see the [plan](#plan).
 
 A Pond is a small box that stays on at home and runs Mayfly, so a maker's apps keep answering when their laptop closes. It runs the same Mayfly and the same app contract as a laptop, so an app moves between a laptop, a Pond and Enterprise unchanged. It has no screen: the owner sets it up and uses it from their phone.
 
-The first product is an image people flash onto their own Raspberry Pi 5 with an NVMe SSD on an M.2 HAT. Models stay the owner's choice, a cloud key or an OpenAI-compatible endpoint elsewhere at home, never on the box.
+The first product is an image people flash onto their own Raspberry Pi 5 with an NVMe SSD on an M.2 HAT, and the same image as an appliance for VirtualBox or VMware, for people with a computer that's on anyway. Models stay the owner's choice, a cloud key or an OpenAI-compatible endpoint elsewhere at home, never on the box.
 
 ## On the box
 
@@ -57,10 +57,10 @@ None of this changes the app contract. It does need these changes in the mayfly 
 6. **A version on the state,** so an older Mayfly can tell a newer one wrote it.
 7. **Wording.** The Podman adapter tells people to fix things in Podman Desktop. The pond shell needs its own words.
 
-The two repos meet in a few places, which the pond shell provides and this repo calls:
+The two repos meet in a few places, which the pond shell provides and this repo calls. Setup and the health check reach Mayfly on a socket in its runtime folder, which only `mayfly` and root can open: a pairing code lives in the running Mayfly's memory, so no separate command could make one.
 
-- `/healthz` on loopback, for the health check.
-- A command that makes an owner pairing code, and one that checks the recovery code, for setup.
+- `GET /healthz` on the socket, for the health check.
+- `POST /owner-pairing`, the owner's pairing link or what stands in the way, and `POST /recovery-works`, for setup.
 - A command that writes the state and a whole copy of each app's records to a folder, and one that takes them back, for backups.
 - A command that saves the state, for the update.
 - A file listing the images this Mayfly pins, which the update reads from the new image before rebooting.
@@ -144,7 +144,7 @@ flowchart LR
 
 ## The owner page
 
-Mayfly's phone page grows an owner view, served the same way on the tailnet name. A device paired at setup, or later from an owner's device, is an owner. A phone paired only for making apps keeps today's limits. A laptop's browser on the tailnet pairs the same way.
+The owner page is Mayfly's tab itself, the page Podman Desktop shows, served at `/owner/` beside the phone page on the tailnet name. A small bridge stands in for Podman Desktop: it sends what the page asks over the paired device's token, and opens links and fills the clipboard itself, inside the tap, where browsers allow it. A device paired at setup, or later from an owner's device, is an owner, and asks and hears all the tab does. A phone paired only for making apps keeps today's limits. A laptop's browser on the tailnet pairs the same way.
 
 | Today on the computer | On the Pond |
 |---|---|
@@ -174,6 +174,14 @@ A lost owner's phone can do what the owner can until it's forgotten from another
 - **The SSD isn't encrypted.** A Pi has no TPM to hold the key, and a key on the same SSD protects nothing. Whoever takes the box reads what's on it: API keys, the mail password, sign-in passwords, the box's Tailscale key, and the bucket's keys and backup password, so the backups too. The owner removes the machine from the tailnet and changes the rest. We accept that on a Pi. An x86 box with a TPM could encrypt.
 - **Apps reach the home network,** as on a laptop, but a Pond is there around the clock. Mayfly doesn't restrict where a deployed app connects, by its non-goals.
 
+## In a VM
+
+The appliance is the Pi's image for x86_64, as a VMDK disk in an OVA that VirtualBox and VMware import. Nothing else changes: updates, rollback, the firewall and the policies are the same image's.
+
+- **The setup code** shows on the VM's console, which a VM has and a Pi hasn't, in place of `pond-flash`.
+- **Networking** must be a bridged adapter, so phones on the home network see `pond.local`. The default NAT hides the VM from them.
+- **Testing:** neither runs in GitHub's CI. QEMU boots the appliance there with the hardware they give a guest, a SATA disk and an Intel network card, and the owner tries the real thing once.
+
 ## Hardware
 
 A Raspberry Pi 5 Model B, an M.2 HAT and an NVMe SSD, on Ethernet. Flashing the SSD from a computer takes a USB enclosure for it.
@@ -191,6 +199,8 @@ At their limits, an app takes 384 MiB (the app 256, its two proxies 64 each), De
 | Recovery by reflashing only | Nothing ever listens on the LAN after first boot, but an expired key costs everything since the last backup, and backups are optional | no |
 | A passkey for removing things and changing secrets | A WebAuthn dependency, for a gap the phone's lock screen covers as the laptop's does today. The box's tailnet name could be its relying party | not in the first version |
 | Mayfly in a container | It needs the user's Podman socket and Tailscale's CLI, the same access with more moving parts | no |
+| The whole Pond as a privileged container on someone's server | Privileged is root on the host: an app that escapes its pod owns the server. The policies check our image, not the host's kernel, firewall or SELinux, and updates, rollback and a quiet LAN are the host's to give | no. A rootless one, or the pond shell on an existing Linux, for "your server, your security", later |
+| A new owner page built on the phone page | Settings, people, models and developer mode written a second time | no. The tab's page, in a browser |
 | A Tailscale auth key written by `pond-flash` | Nothing on the LAN at all, but setup moves to the computer and the key sits on the boot partition | later, as an option |
 | HTTPS on the LAN, self-signed | The phone warns, and the owner learns to click through | no |
 | Tailscale from its own repository | Its package is two releases ahead of Fedora's, 1.104 against 1.102, and Tailscale is the box's front door. But it's a second source of packages to trust | not yet. Worth another look |
@@ -233,7 +243,12 @@ Checked on 2026-11-30.
 | A passkey works on the box's tailnet name | verified, on paper | `ts.net` is on the Public Suffix List. Untested in a browser |
 | GitHub's arm64 runners work for private repos | verified | GitHub changelog, 2026-01-29: 2 vCPUs and 8 GB |
 | Building a disk image needs root | verified | bootc-image-builder needs loop devices and mounts |
-| A throwaway VM can stand in for root, so nothing on the host needs it | assumed | `vm/disk.sh` partitioned the disk and began writing the image before it ran out of time on a busy machine. For CI to show |
+| A throwaway VM can stand in for root, so nothing on the host needs it | verified | CI's VM job makes the disk with `vm/disk.sh` and boots it, without root |
+| The Pond boots in QEMU, passes its health check, brings a pod back after a reboot, serves the setup page as `pond.local`, and before setup lets in only TCP 80, over IPv4 and IPv6 | verified | CI's VM job |
+| firewalld has its rules in place once systemd says it started | no | It takes its D-Bus name first: CI found LLMNR's port 5355 open for seconds after boot, and the setup page's port dropped as the rules loaded. NetworkManager and the setup page now wait for `firewall-cmd --state` |
+| A unit's failing condition keeps systemd from starting what it requires | no | Avahi came back after setup, required by the setup page that didn't start. Avahi has the condition too |
+| The tab's page works as the owner page in a browser, on a phone's screen too | verified | Headless Chromium, paired with the real pond shell, at 1280 and 390 pixels wide |
+| The pond shell runs as an ordinary user, with its state, keys and mail account in files only it can read | verified | Run on Podman 5.8 with a stand-in for Tailscale: health, an owner's pairing link, pairing, and the owner page's Settings |
 
 ## Decisions
 
@@ -252,6 +267,8 @@ Made on 2026-11-30.
 ## Plan
 
 1. ~~This design, reviewed.~~ Done.
-2. An image for x86_64 and aarch64: Fedora bootc 45, Tailscale, Avahi, firewalld, no SSH server, the `mayfly` user and a placeholder Mayfly service that answers `/healthz` on loopback. Done, and held to [`policy/`](../policy) for both. Booting it in QEMU on x86_64 is written, in [`vm/`](../vm), and has yet to pass: reachable as `pond.local`, health check passing, a test pod back after a reboot, and nothing else reachable.
-3. CI building both architectures natively, on `ubuntu-24.04` and `ubuntu-24.04-arm`, and booting the x86_64 image. Written, and waiting for its first run.
-4. Then, on a Pi: the Pi disk image, greenboot, signing, first boot and recovery, and the mayfly repo's changes.
+2. An image for x86_64 and aarch64: Fedora bootc 45, Tailscale, Avahi, firewalld, no SSH server, the `mayfly` user and a placeholder Mayfly service that answers `/healthz` on loopback. Done, and held to [`policy/`](../policy) for both. Booting it in QEMU on x86_64, in [`vm/`](../vm), passes up to the last reboot, where it found the firewall gap above. The fix waits on CI.
+3. CI building both architectures natively, on `ubuntu-24.04` and `ubuntu-24.04-arm`, and booting the x86_64 image. Done.
+4. The mayfly repo's changes. Done, unpublished: the shared controller, owner's devices and the recovery code, the owner page, and the pond shell. Still to do: the Pond's wording and settings on the page, publishing the shell as a signed image, Podman 6, a version on the state, and restoring onto a new box.
+5. Mayfly in the image at a pinned digest, the setup page's real flow, updates at 3 a.m. with their health checks, signing, and backups.
+6. The VM appliance, and then, on a Pi, the Pi disk image.
