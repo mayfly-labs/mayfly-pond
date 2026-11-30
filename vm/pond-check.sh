@@ -55,7 +55,10 @@ health_check
 network_after_firewall
 
 if [[ ! -e "$STATE/pod" ]]; then
-  say "mayfly answers $(curl --silent --max-time 2 http://127.0.0.1:18099/healthz)"
+  say "mayfly answers $(curl --silent --max-time 2 --unix-socket "/run/user/$(id --user mayfly)/mayfly/control.sock" http://pond/healthz)"
+  operator="$(tailscale debug prefs | grep --only-matching --perl-regexp '"OperatorUser":\s*"\K[^"]*')"
+  [[ "$operator" == mayfly ]] || failed "Tailscale's operator is ${operator:-nobody}, not mayfly"
+  say "tailscale operator $operator"
   say "selinux $(getenforce)"
   say "ssh server $(systemctl is-enabled sshd.service 2>&1)"
   as_mayfly podman kube play - <<'EOF' || failed "the pod didn't start"

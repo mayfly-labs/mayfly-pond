@@ -267,8 +267,8 @@ Made on 2026-11-30.
 ## Plan
 
 1. ~~This design, reviewed.~~ Done.
-2. An image for x86_64 and aarch64: Fedora bootc 45, Tailscale, Avahi, firewalld, no SSH server, the `mayfly` user and a placeholder Mayfly service that answers `/healthz` on loopback. Done, and held to [`policy/`](../policy) for both. Booting it in QEMU on x86_64, in [`vm/`](../vm), passes up to the last reboot, where it found the firewall gap above. The fix waits on CI.
+2. An image for x86_64 and aarch64: Fedora bootc 45, Tailscale, Avahi, firewalld, no SSH server, the `mayfly` user and Mayfly's pond shell, copied from its published image at a pinned digest. Done, and held to [`policy/`](../policy) for both. Booting it in QEMU on x86_64, in [`vm/`](../vm), passes in CI.
 3. CI building both architectures natively, on `ubuntu-24.04` and `ubuntu-24.04-arm`, and booting the x86_64 image. Done.
 4. The mayfly repo's changes. Done, unpublished: the shared controller, owner's devices and the recovery code, the owner page, and the pond shell. Still to do: the Pond's wording and settings on the page, publishing the shell as a signed image, Podman 6, a version on the state, and restoring onto a new box.
-5. Mayfly in the image at a pinned digest, the setup page's real flow, updates at 3 a.m. with their health checks, signing, and backups.
+5. The setup page's real flow, updates at 3 a.m. with their health checks, signing, and backups.
 6. The VM appliance, and then, on a Pi, the Pi disk image.

@@ -1,0 +1,13 @@
+[Unit]
+Description=Let Mayfly serve the owner's page and the apps on the tailnet
+# Tailscale lets only root, or the operator it names, change what it serves. Mayfly runs as mayfly.
+Requires=tailscaled.service
+After=tailscaled.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/tailscale set --operator=mayfly
+
+[Install]
+WantedBy=multi-user.target

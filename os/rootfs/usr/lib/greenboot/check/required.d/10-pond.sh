@@ -5,9 +5,10 @@ set -euo pipefail
 
 systemctl is-active --quiet tailscaled.service
 
-# Mayfly starts with its user's session, which can come up after this check starts.
+# Mayfly starts with its user's session, which can come up after this check starts. It answers on a socket only mayfly and
+# root can reach.
 healthy() {
-  curl --fail --silent --max-time 2 --output /dev/null http://127.0.0.1:18099/healthz
+  curl --fail --silent --max-time 2 --output /dev/null --unix-socket "/run/user/$(id --user mayfly)/mayfly/control.sock" http://pond/healthz
 }
 for _ in $(seq 60); do
   healthy && break

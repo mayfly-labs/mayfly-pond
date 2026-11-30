@@ -46,12 +46,14 @@ deny contains msg if {
 	msg := sprintf("%s: only %s may be used", [upper(command.Cmd), concat(", ", sort([upper(name) | some name in instructions; name != "comment"]))])
 }
 
-# Everything the image adds of ours comes from rootfs/, as it is in the repository.
+# Everything the image adds of ours comes from rootfs/, as it is in the repository, and Mayfly from the image its own CI
+# builds, signs and attests, pinned by digest, into a folder of its own.
 deny contains msg if {
 	some command in commands
 	command.Cmd == "copy"
 	not copies_rootfs(command)
-	msg := sprintf("COPY %s: only `COPY rootfs/ /`, with no flags", [concat(" ", array.concat(command.Flags, command.Value))])
+	not copies_mayfly(command)
+	msg := sprintf("COPY %s: only `COPY rootfs/ /`, and `COPY --from=%s@sha256:… /mayfly /usr/lib/mayfly`", [concat(" ", array.concat(command.Flags, command.Value)), mayfly_image])
 }
 
 deny contains msg if {
@@ -151,6 +153,14 @@ steps contains step if {
 }
 
 last_step := ordered_steps[count(ordered_steps) - 1]
+
+mayfly_image := "ghcr.io/jgalego/mayfly-pond"
+
+copies_mayfly(command) if {
+	[flag] := command.Flags
+	regex.match(`^--from=ghcr\.io/jgalego/mayfly-pond@sha256:[0-9a-f]{64}$`, flag)
+	command.Value == ["/mayfly", "/usr/lib/mayfly"]
+}
 
 copies_rootfs(command) if {
 	count(command.Flags) == 0

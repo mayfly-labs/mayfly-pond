@@ -75,6 +75,25 @@ test_copy_takes_only_rootfs if {
 	}
 }
 
+mayfly := {"Cmd": "copy", "Flags": [concat("", ["--from=ghcr.io/jgalego/mayfly-pond", digest])], "Value": ["/mayfly", "/usr/lib/mayfly"], "JSON": false}
+
+test_mayfly_comes_from_its_own_image_pinned_by_digest if {
+	count(containerfile.deny) == 0 with input as with_command(mayfly)
+}
+
+test_mayfly_comes_from_nowhere_else_and_goes_nowhere_else if {
+	every copy in [
+		{"Flags": ["--from=ghcr.io/jgalego/mayfly-pond:main"], "Value": ["/mayfly", "/usr/lib/mayfly"]},
+		{"Flags": ["--from=ghcr.io/jgalego/mayfly-pond@sha256:abc"], "Value": ["/mayfly", "/usr/lib/mayfly"]},
+		{"Flags": [concat("", ["--from=ghcr.io/someone/mayfly-pond", digest])], "Value": ["/mayfly", "/usr/lib/mayfly"]},
+		{"Flags": [concat("", ["--from=ghcr.io/jgalego/mayfly-pond", digest])], "Value": ["/mayfly", "/usr/bin"]},
+		{"Flags": [concat("", ["--from=ghcr.io/jgalego/mayfly-pond", digest])], "Value": ["/", "/usr/lib/mayfly"]},
+		{"Flags": [concat("", ["--from=ghcr.io/jgalego/mayfly-pond", digest]), "--chmod=4755"], "Value": ["/mayfly", "/usr/lib/mayfly"]},
+	] {
+		count(containerfile.deny) == 1 with input as with_command(object.union(copy, {"Cmd": "copy", "JSON": false}))
+	}
+}
+
 test_arg_is_revision_only if {
 	count(containerfile.deny) == 1 with input as with_command({"Cmd": "arg", "Flags": [], "Value": ["API_KEY"], "JSON": false})
 }

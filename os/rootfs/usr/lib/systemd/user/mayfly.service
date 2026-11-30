@@ -4,7 +4,10 @@ Description=Mayfly
 ConditionUser=mayfly
 
 [Service]
-ExecStart=/usr/bin/node-24 /usr/lib/mayfly/placeholder.mts
+ExecStart=/usr/bin/node-24 /usr/lib/mayfly/mayfly-pond.mjs
+# Its state, under /var, which updates and rollbacks keep, and the folder of its socket for setup and the health check.
+StateDirectory=mayfly
+RuntimeDirectory=mayfly
 Restart=always
 RestartSec=2
 

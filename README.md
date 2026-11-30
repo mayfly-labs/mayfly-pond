@@ -28,7 +28,7 @@ Mayfly Pond
 
 A small box that stays on at home and runs [Mayfly](https://github.com/JGalego/mayfly), so a maker's apps keep answering when their laptop closes.
 
-The operating system's image builds for x86_64 and aarch64, and the x86_64 one boots in a VM, with a placeholder where Mayfly will be. [The design](docs/design.md) says what a Pond is, what is verified and what is still assumed.
+The operating system's image builds for x86_64 and aarch64, with Mayfly in it, and the x86_64 one boots in a VM. The setup page is still a placeholder. [The design](docs/design.md) says what a Pond is, what is verified and what is still assumed.
 
 | Folder | What is in it |
 |---|---|

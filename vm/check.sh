@@ -122,6 +122,7 @@ await "ssh server"
 said "health check"
 said "network up"
 said "mayfly answers"
+said "tailscale operator"
 said "selinux"
 said "ssh server"
 

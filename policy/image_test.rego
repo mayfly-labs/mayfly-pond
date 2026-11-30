@@ -24,7 +24,7 @@ units := array.concat(
 
 privileged := [file(path, 2541) | some path in image.setid_files] # 0o4755
 
-ours := [file("usr/lib/pond/setup.mts", 420), file("usr/lib/mayfly/placeholder.mts", 420), file(image.zone_file, 420)]
+ours := [file("usr/lib/pond/setup.mts", 420), file("usr/lib/mayfly/mayfly-pond.mjs", 420), file(image.zone_file, 420)]
 
 good := {
 	"config": {
