@@ -1,0 +1,3 @@
+# Follows each script's own `source` lines, beside the script.
+external-sources=true
+source-path=SCRIPTDIR
