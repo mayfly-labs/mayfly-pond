@@ -17,7 +17,7 @@ flowchart LR
     serve -->|"127.0.0.1"| pods
     setup["Setup page<br/>first boot and recovery"]
     subgraph user["user mayfly, rootless"]
-      page["Mayfly<br/>phone and owner page"] --> podman["Podman"]
+      page["Mayfly<br/>owner page"] --> podman["Podman"]
       podman --> pods["App pods + Dex"]
     end
   end
@@ -145,7 +145,9 @@ flowchart LR
 
 ## The owner page
 
-The owner page is Mayfly's tab itself, the page Podman Desktop shows, served at `/owner/` beside the phone page on the tailnet name. A small bridge stands in for Podman Desktop: it sends what the page asks over the paired device's token, and opens links and fills the clipboard itself, inside the tap, where browsers allow it. A device paired at setup, or later from an owner's device, is an owner, and asks and hears all the tab does. A phone paired only for making apps keeps today's limits. A laptop's browser on the tailnet pairs the same way.
+The owner page is Mayfly's tab itself, the page Podman Desktop shows, served at the Pond's address on the tailnet name, so one icon on a phone's Home Screen opens everything the owner can do. A small bridge stands in for Podman Desktop: it sends what the page asks over the paired device's token, and opens links and fills the clipboard itself, inside the tap, where browsers allow it. Every device a Pond pairs is the owner's, and asks and hears all the tab does: the phone at setup, then any other from Settings on one already paired, which shows a QR code for its camera or, where the browser can share, sends it the link. A laptop's browser on the tailnet pairs the same way. A Pond pairs no phone for making apps alone, as a laptop does: the page at its address is the owner's. The first release served it at `/owner/`, whose links still lead there.
+
+On a phone's screen an app's actions sit in one row and its popovers open as a sheet along the bottom.
 
 | Today on the computer | On the Pond |
 |---|---|
@@ -250,7 +252,7 @@ Checked on 2026-11-30.
 | firewalld has its rules in place once systemd says it started | no | It takes its D-Bus name first: CI found LLMNR's port 5355 open for seconds after boot, and the setup page's port dropped as the rules loaded. NetworkManager and the setup page now wait for `firewall-cmd --state` |
 | A unit's failing condition keeps systemd from starting what it requires | no | Avahi came back after setup, required by the setup page that didn't start. Avahi has the condition too |
 | The health check passes on a slow box's first boot | no | VirtualBox on Hyper-V booted about six times slower than CI, and the appliance restarted until a boot passed: greenboot reboots a new box on a failed check too, three times. The check now gives Tailscale and Mayfly five minutes each, not a glance and a minute |
-| The tab's page works as the owner page in a browser, on a phone's screen too | verified | Headless Chromium, paired with the real pond shell, at 1280 and 390 pixels wide |
+| The tab's page works as the owner page in a browser, on a phone's screen too | no | As an iPhone, 390 pixels wide, Share's popover opened past the screen's left edge, out of reach, and an app's actions took a third of the screen. The owner found it on a real phone. They now fit, as headless Chromium shows at 390 pixels with touch and at 1280, fed a Pond's state by a stand-in for Mayfly |
 | A VM's screen shows the setup code | assumed | The code goes to the console with the journal. CI reads it from inside. VirtualBox's and VMware's screens are for the owner to see once |
 | The setup page, as mayfly in its sandbox, joins the box to a tailnet | verified, up to signing in | CI's VM sets the Pond up from outside: a wrong code refused, the right one taken, and the link Tailscale gives to sign in |
 | The pond shell runs as an ordinary user, with its state, keys and mail account in files only it can read | verified | Run on Podman 5.8 with a stand-in for Tailscale: health, an owner's pairing link, pairing, and the owner page's Settings |
@@ -266,6 +268,7 @@ Made on 2026-11-30.
 | Where does the setup code come from? | `pond-flash`, and a sticker on sold hardware | A flashed image can't carry a code of its own |
 | How does a locked-out owner get back in? | The recovery code, and the setup page on the LAN again while the box is signed out of Tailscale | Key expiry is Tailscale's default and backups are optional, so reflashing alone would cost someone their data. It gives up "nothing on the LAN after first boot" for that one case |
 | An unencrypted SSD? | Accepted on a Pi | It has no TPM, and a box with no screen can't ask for a passphrase at boot |
+| Does a Pond pair phones for making apps alone? | No, every device it pairs is the owner's | Its page is the owner's, at one address. The phone paired at setup already does all the owner can, so a lesser kind of device guarded nothing and made the owner choose between two buttons and two addresses |
 | A passkey for the owner's riskiest actions? | Not in the first version | The phone's lock screen covers the gap as the laptop's does today, and a dependency has to earn its place |
 | The image's name? | `ghcr.io/mayfly-labs/pond` | Short, and the organisation already says Mayfly |
 
@@ -274,6 +277,6 @@ Made on 2026-11-30.
 1. ~~This design, reviewed.~~ Done.
 2. An image for x86_64 and aarch64: Fedora bootc 45, Tailscale, Avahi, firewalld, no SSH server, the `mayfly` user and Mayfly's pond shell, copied from its published image at a pinned digest. Done, and held to [`policy/`](../policy) for both. Booting it in QEMU on x86_64, in [`vm/`](../vm), passes in CI.
 3. CI building both architectures natively, on `ubuntu-24.04` and `ubuntu-24.04-arm`, and booting the x86_64 image. Done.
-4. The mayfly repo's changes. Done, and published as the signed image this repo pins: the shared controller, owner's devices and the recovery code, the owner page with the Pond's wording and settings, the pond shell, and its tests on Podman 6. Still to do: a version on the state, and restoring onto a new box.
+4. The mayfly repo's changes. Done, and published as the signed image this repo pins: the shared controller, owner's devices and the recovery code, the owner page with the Pond's wording and settings, the pond shell, and its tests on Podman 6. Next to publish: the owner page at the Pond's own address, for every device of the owner's, fitted to a phone's screen. Still to do: a version on the state, and restoring onto a new box.
 5. The setup page's real flow, checked by CI's VM up to the link Tailscale gives. Updates by day, switched to at 3 a.m. Signing with the owner's key, enforced at install. Done. Backups are still to do.
 6. The VM appliance, made and booted as VirtualBox would run it in CI, and attached to each release. Done. Then, on a Pi, the Pi disk image.
