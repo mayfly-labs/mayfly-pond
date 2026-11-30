@@ -2,7 +2,8 @@
 # Boots out/pond.qcow2 on a home network of its own and proves what the design promises of a Pond:
 #   - its health check passes, and a pod comes back after a reboot;
 #   - before setup, pond.local answers with the setup page, and nothing else on the box can be reached;
-#   - once setup is done, nothing on the box can be reached from the home network at all.
+#   - once setup is done, nothing on the box can be reached from the home network at all, and so after a reboot.
+# Two boots: the check inside the Pond waits for word from here, at the home network's router, between steps.
 # Run it after vm/disk.sh.
 set -euo pipefail
 # shellcheck source=lib.sh
@@ -18,6 +19,18 @@ mark=0
 trap '[[ -z "$qemu" ]] || kill "$qemu" 2>/dev/null || true' EXIT
 
 step() { printf '\n== %s\n' "$1"; }
+
+# What the check inside the Pond hears when it asks at the router, from here on.
+tell_pond() { printf '%s' "$1" >/tmp/word; }
+
+# Says the word to the check inside the Pond, at the router, as plain HTTP: what's been done from outside.
+listen_for_pond() {
+  : >/tmp/word
+  ncat --listen --keep-open "$LAN.1" 8000 --sh-exec "printf 'HTTP/1.0 200 OK\r\nContent-Type: text/plain\r\n\r\n'; cat /tmp/word" &
+}
+
+# From here on, each step reads only what the Pond says after this.
+said_from_here() { mark="$(wc --lines <console.log)"; }
 
 # Starts the Pond on a copy of its disk, so the disk stays as it was built. The check that runs inside it goes in as
 # systemd credentials, through the VM's firmware.
@@ -76,18 +89,29 @@ open_ports() {
     | sort --numeric-sort | paste --serial --delimiters=' '
 }
 
-# Looks at the Pond from the home network: every TCP port, and the UDP ports above, over IPv4 and IPv6.
+# The TCP ports open at an address, then the UDP ports answering, a line each. The home network is a bridge with nothing
+# else on it, so the scans go as fast as the Pond answers, and give up on a silent port soon.
+scan() {
+  local family=()
+  [[ "$1" == *:* ]] && family=(-6)
+  open_ports "${family[@]}" -sT -p- --min-rate 20000 --max-retries 1 "$1"
+  open_ports "${family[@]}" -sU -p "$UDP_PORTS" --max-retries 1 "$1"
+}
+
+# Looks at the Pond from the home network: every TCP port, and the UDP ports above, over IPv4 and IPv6 at once.
 reachable() {
-  local tcp="$1" udp="$2" found address family
+  local tcp="$1" udp="$2" address found scans=()
   for address in "$ipv4" "$ipv6"; do
-    family=()
-    [[ "$address" == *:* ]] && family=(-6)
-    found="$(open_ports "${family[@]}" -sT -p- --min-rate 3000 "$address")"
-    echo "TCP ports open at $address: ${found:-none}"
-    [[ "$found" == "$tcp" ]] || die "Expected ${tcp:-none}"
-    found="$(open_ports "${family[@]}" -sU -p "$UDP_PORTS" "$address")"
-    echo "UDP ports answering at $address: ${found:-none}"
-    [[ "$found" == "$udp" ]] || die "Expected ${udp:-none}"
+    scan "$address" >"/tmp/scan-${address//[^0-9a-z]/}" &
+    scans+=($!)
+  done
+  wait "${scans[@]}"
+  for address in "$ipv4" "$ipv6"; do
+    mapfile -t found <"/tmp/scan-${address//[^0-9a-z]/}"
+    echo "TCP ports open at $address: ${found[0]:-none}"
+    [[ "${found[0]:-}" == "$tcp" ]] || die "Expected ${tcp:-none}"
+    echo "UDP ports answering at $address: ${found[1]:-none}"
+    [[ "${found[1]:-}" == "$udp" ]] || die "Expected ${udp:-none}"
   done
 }
 
@@ -96,6 +120,7 @@ rm -f check.qcow2 console.log
 touch console.log
 home_network
 phone
+listen_for_pond
 
 step "The Pond boots, and its health check passes"
 boot
@@ -109,13 +134,9 @@ said "selinux"
 said "ssh server"
 said "updates"
 
-step "A pod comes back after a reboot"
-await "pod started, rebooting" 420
-await "pod back after the reboot" 420
-await "ready before setup"
-echo "back, started by Podman with mayfly's session"
-
 step "Before setup, pond.local answers with the setup page"
+await "pod started" 420
+await "ready before setup"
 ipv4="$(getent ahostsv4 pond.local | awk 'NR == 1 { print $1 }')"
 [[ -n "$ipv4" ]] || die "pond.local didn't resolve"
 echo "pond.local is $ipv4"
@@ -145,18 +166,21 @@ said "listens"
 reachable "80" ""
 
 step "Once setup is done, nothing on the Pond can be reached"
-power_off
-boot
+said_from_here
+tell_pond scanned
 await "setup marked done"
 said "listens"
 reachable "" ""
 if getent hosts pond.local >/dev/null; then die "pond.local still resolves"; fi
 echo "pond.local no longer resolves"
 
-step "It stays that way after a reboot, and the health check still passes"
-power_off
-boot
-await "ready after setup"
+step "After a reboot, the pod is back, setup stays done, and the health check still passes"
+said_from_here
+tell_pond checked
+await "pod back after the reboot" 420
+await "ready after the reboot"
+said "health check"
+echo "the pod is back, started by Podman with mayfly's session"
 said "setup page"
 said "mdns"
 said "listens"

@@ -1,10 +1,10 @@
 #!/bin/bash
 # Runs inside the Pond at each boot of vm/check.sh, which hands it over as a systemd credential, and says what it finds
-# on the console, where vm/check.sh reads it. Each boot is one step, kept track of in /var:
-#   1. the health check passes, then a pod starts and the box reboots;
-#   2. the pod is back, and the box waits while its network is looked at from outside;
-#   3. setup is marked done, as the setup page will do, and the box waits again;
-#   4. the box boots with setup done, and waits a last time.
+# on the console, where vm/check.sh reads it. Two boots, kept track of in /var:
+#   1. the health check passes and a pod starts. The box waits while its network is looked at from outside, marks setup
+#      done, as the setup page will, waits again, and reboots;
+#   2. the pod is back, setup stays done, and the box waits a last time.
+# vm/check.sh says when it has looked, at the home network's router.
 set -uo pipefail
 
 readonly STATE=/var/lib/pond-check
@@ -21,6 +21,17 @@ as_mayfly() {
 }
 
 pod_state() { as_mayfly podman ps --filter name=pond-check-pause --format '{{.State}}'; }
+
+# Waits for vm/check.sh to say it has done what it does from outside, which it says at the home network's router.
+word() {
+  local router
+  router="$(ip route show default | awk '{ print $3; exit }')"
+  for _ in $(seq 900); do
+    [[ "$(curl --silent --max-time 2 "http://$router:8000/")" == "$1" ]] && return
+    sleep 1
+  done
+  failed "vm/check.sh never said $1"
+}
 
 # greenboot's verdict on this boot: its checks ran, and the boot counts as complete.
 health_check() {
@@ -54,7 +65,7 @@ mkdir --parents "$STATE"
 health_check
 network_after_firewall
 
-if [[ ! -e "$STATE/pod" ]]; then
+if [[ ! -e "$STATE/rebooted" ]]; then
   say "mayfly answers $(curl --silent --max-time 2 --unix-socket "/run/user/$(id --user mayfly)/mayfly/control.sock" http://pond/healthz)"
   operator="$(tailscale debug prefs | grep --only-matching --perl-regexp '"OperatorUser":\s*"\K[^"]*')"
   [[ "$operator" == mayfly ]] || failed "Tailscale's operator is ${operator:-nobody}, not mayfly"
@@ -76,10 +87,22 @@ spec:
       image: registry.k8s.io/pause:3.10@sha256:ee6521f290b2168b6e0935a181d4cff9be1ac3f505666ef0e3c98fae8199917a
 EOF
   [[ "$(pod_state)" == running ]] || failed "the pod isn't running"
-  touch "$STATE/pod"
-  say "pod started, rebooting"
+  say "pod started"
+  # What a VM shows on its screen, for vm/check.sh to set the Pond up with from outside.
+  say "setup code $(cat /var/lib/pond/setup-code)"
+  grep --quiet --fixed-strings "http://pond.local/#$(cat /var/lib/pond/setup-code)" /etc/issue.d/pond.issue || failed "The screen doesn't show where to set the Pond up"
+  listeners
+  say "ready before setup"
+  word scanned
+  touch /var/lib/pond/setup-done
+  systemctl stop pond-setup.service
+  listeners
+  say "setup marked done"
+  word checked
+  touch "$STATE/rebooted"
+  say "rebooting"
   systemctl reboot
-elif [[ ! -e "$STATE/open" ]]; then
+else
   # Podman brings the pod back with mayfly's session, which may come up after this starts.
   for _ in $(seq 120); do
     [[ "$(pod_state)" == running ]] && break
@@ -87,23 +110,10 @@ elif [[ ! -e "$STATE/open" ]]; then
   done
   [[ "$(pod_state)" == running ]] || failed "the pod didn't come back after the reboot"
   say "pod back after the reboot"
-  # What a VM shows on its screen, for vm/check.sh to set the Pond up with from outside.
-  say "setup code $(cat /var/lib/pond/setup-code)"
-  grep --quiet --fixed-strings "http://pond.local/#$(cat /var/lib/pond/setup-code)" /etc/issue.d/pond.issue || failed "The screen doesn't show where to set the Pond up"
-  listeners
-  touch "$STATE/open"
-  say "ready before setup"
-elif [[ ! -e "$STATE/closed" ]]; then
-  touch /var/lib/pond/setup-done
-  systemctl stop pond-setup.service
-  listeners
-  touch "$STATE/closed"
-  say "setup marked done"
-else
   systemctl is-active --quiet pond-setup.service && failed "the setup page runs after setup"
   systemctl is-active --quiet avahi-daemon.service && failed "pond.local is announced after setup"
   say "setup page $(systemctl is-active pond-setup.service)"
   say "mdns $(systemctl is-active avahi-daemon.service)"
   listeners
-  say "ready after setup"
+  say "ready after the reboot"
 fi
