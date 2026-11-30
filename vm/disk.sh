@@ -19,7 +19,7 @@ if $appliance; then
 else
   readonly DISK=pond.qcow2 CONSOLES="--karg console=ttyS0"
 fi
-# Where a Pond will look for its updates, which the install writes into the disk.
+# Where a Pond will look for its updates, which the install writes into the disk, with the image's policy to check them by.
 readonly UPDATES="ghcr.io/mayfly-labs/pond:stable"
 readonly STREAM="https://builds.coreos.fedoraproject.org/streams/stable.json"
 
@@ -58,7 +58,7 @@ Type=oneshot
 StandardOutput=journal+console
 StandardError=journal+console
 ExecStart=/usr/bin/podman load --quiet --input /dev/disk/by-id/virtio-image
-ExecStart=/usr/bin/podman run --rm --privileged --pid=host --security-opt label=type:unconfined_t --volume /dev:/dev --volume /var/lib/containers:/var/lib/containers $IMAGE bootc install to-disk --generic-image --wipe $CONSOLES --target-imgref $UPDATES /dev/disk/by-id/virtio-pond
+ExecStart=/usr/bin/podman run --rm --privileged --pid=host --security-opt label=type:unconfined_t --volume /dev:/dev --volume /var/lib/containers:/var/lib/containers $IMAGE bootc install to-disk --generic-image --wipe $CONSOLES --enforce-container-sigpolicy --target-imgref $UPDATES /dev/disk/by-id/virtio-pond
 ExecStart=/usr/bin/echo POND-INSTALLED
 ExecStopPost=/usr/bin/systemctl --no-block poweroff
 

@@ -336,6 +336,22 @@ deny contains msg if {
 
 # The firewall
 
+# The box takes its own image only as signed with the key it carries: updates included.
+deny contains msg if {
+	not signed_updates
+	msg := sprintf("etc/containers/policy.json must take %s only when signed with %s", [updates, update_key])
+}
+
+updates := "ghcr.io/mayfly-labs/pond"
+
+update_key := "/etc/pki/containers/pond.pub"
+
+signed_updates if {
+	[rule] := json.unmarshal(input.text["etc/containers/policy.json"]).transports.docker[updates]
+	rule.type == "sigstoreSigned"
+	update_key in rule.keyPaths
+}
+
 deny contains msg if {
 	not regex.match(`(?m)^DefaultZone=pond$`, input.text["etc/firewalld/firewalld.conf"])
 	msg := "the firewall's default zone must be pond"

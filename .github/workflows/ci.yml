@@ -58,6 +58,9 @@ jobs:
             runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -70,6 +73,15 @@ jobs:
       - uses: ./.github/actions/setup-podman
       - name: Build the image and prove it meets policy
         run: pixi run check-image
+      # Not published yet: the publish job signs these, the very images the policies proved, once every job has passed.
+      - name: Keep the proven image for publishing
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          TOKEN: ${{ github.token }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          echo "$TOKEN" | podman login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          podman push --quiet localhost/pond "docker://ghcr.io/mayfly-labs/pond:ci-$GITHUB_SHA-$ARCH"
 
   vm:
     name: The Pond in a VM
@@ -119,3 +131,55 @@ jobs:
           path: out/pond.ova
           retention-days: 7
           compression-level: 0
+
+  publish:
+    name: Publish the image, signed
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [checks, commits, image, vm]
+    runs-on: ubuntu-24.04
+    # Only this job can sign, and one at a time, so beta moves in order.
+    concurrency: publish
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: prefix-dev/setup-pixi@9936258fee697aff89b3fed6ca1f80a382ef694e # v0.11.3
+        with:
+          locked: true
+          cache: true
+      - uses: ./.github/actions/setup-podman
+      - name: Join both architectures into one list, sign it, and tag it with the commit and beta
+        id: publish
+        env:
+          TOKEN: ${{ github.token }}
+          KEY: ${{ secrets.POND_SIGNING_KEY }}
+          PASSPHRASE: ${{ secrets.POND_SIGNING_PASSPHRASE }}
+        run: |
+          [[ -n "$KEY" && -n "$PASSPHRASE" ]] || { echo "Set POND_SIGNING_KEY and POND_SIGNING_PASSPHRASE in the repository's secrets"; exit 1; }
+          echo "$TOKEN" | podman login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          umask 077
+          trap 'rm -f "$RUNNER_TEMP/key" "$RUNNER_TEMP/passphrase"' EXIT
+          printf '%s\n' "$KEY" >"$RUNNER_TEMP/key"
+          printf '%s' "$PASSPHRASE" >"$RUNNER_TEMP/passphrase"
+          podman manifest create localhost/pond:list
+          for arch in x86_64 aarch64; do
+            podman manifest add localhost/pond:list "docker://ghcr.io/mayfly-labs/pond:ci-$GITHUB_SHA-$arch"
+          done
+          for tag in "$GITHUB_SHA" beta; do
+            podman manifest push --all --sign-by-sigstore-private-key "$RUNNER_TEMP/key" --sign-passphrase-file "$RUNNER_TEMP/passphrase" \
+              --digestfile "$RUNNER_TEMP/digest" localhost/pond:list "docker://ghcr.io/mayfly-labs/pond:$tag"
+          done
+          echo "digest=$(cat "$RUNNER_TEMP/digest")" >>"$GITHUB_OUTPUT"
+      # As a box checks it: with the key it carries. A key-signed image has no entry in Sigstore's public log.
+      - name: Check the signature with the key the image carries
+        env:
+          DIGEST: ${{ steps.publish.outputs.digest }}
+        run: pixi exec --spec cosign cosign verify --key os/rootfs/etc/pki/containers/pond.pub --insecure-ignore-tlog=true "ghcr.io/mayfly-labs/pond@$DIGEST"
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ghcr.io/mayfly-labs/pond
+          subject-digest: ${{ steps.publish.outputs.digest }}
+          push-to-registry: true

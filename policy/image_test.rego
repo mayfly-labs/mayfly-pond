@@ -50,8 +50,14 @@ good := {
 		"etc/subuid": "mayfly:524288:65536\n",
 		"etc/subgid": "mayfly:524288:65536\n",
 		"usr/lib/firewalld/zones/pond.xml": zone,
+		"etc/containers/policy.json": signed_policy,
 	},
 }
+
+signed_policy := json.marshal({
+	"default": [{"type": "insecureAcceptAnything"}],
+	"transports": {"docker": {"ghcr.io/mayfly-labs/pond": [{"type": "sigstoreSigned", "keyPaths": ["/etc/pki/containers/pond.pub"], "signedIdentity": {"type": "matchRepository"}}]}},
+})
 
 with_file(extra) := object.union(good, {"files": array.concat(good.files, [extra])})
 
@@ -202,6 +208,18 @@ test_selinux_enforces if {
 
 test_kernel_arguments_are_refused if {
 	refuses(with_file(file("usr/lib/bootc/kargs.d/10-quiet.toml", 420)))
+}
+
+test_updates_are_taken_only_signed_with_the_boxs_key if {
+	every text in [
+		json.marshal({"default": [{"type": "insecureAcceptAnything"}]}),
+		json.marshal({"transports": {"docker": {"ghcr.io/mayfly-labs/pond": [{"type": "insecureAcceptAnything"}]}}}),
+		json.marshal({"transports": {"docker": {"ghcr.io/mayfly-labs/pond": [{"type": "sigstoreSigned", "keyPaths": ["/tmp/someone.pub"]}]}}}),
+		json.marshal({"transports": {"docker": {"ghcr.io/mayfly-labs/pond": [{"type": "sigstoreSigned", "keyPaths": ["/etc/pki/containers/pond.pub"]}, {"type": "insecureAcceptAnything"}]}}}),
+		"",
+	] {
+		refuses(with_text("etc/containers/policy.json", text))
+	}
 }
 
 test_the_default_zone_is_the_ponds if {

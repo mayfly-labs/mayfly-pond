@@ -1,0 +1,4 @@
+# Where the Pond's signatures are: beside its image, as sigstore keeps them.
+docker:
+  ghcr.io/mayfly-labs/pond:
+    use-sigstore-attachments: true
