@@ -1,5 +1,6 @@
 # The Pond's operating system: Fedora bootc with Podman, Tailscale and Mayfly, for x86_64 and aarch64.
 # docs/design.md says why each piece is here, and policy/ holds the build and the image to it.
+# CI builds on the newest base Fedora has published, and labels the image with it. This pin is for building by hand.
 FROM quay.io/fedora/fedora-bootc:45@sha256:9c71e5850c7cc5f2c249c48809294b96dff2a4dfa7cd99557f6e384ed5d98e40
 
 # firewalld closes the home network, greenboot rolls back an update that fails its health check, and Node 24 runs Mayfly.

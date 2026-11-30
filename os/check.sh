@@ -18,15 +18,18 @@ opa test "$ROOT/policy"
 step "The Containerfile follows policy"
 conftest test --parser dockerfile --namespace containerfile --policy "$ROOT/policy" "$ROOT/os/Containerfile"
 
+# CI passes the newest base Fedora has published, as POND_BASE. By hand, the image builds on the one the Containerfile pins.
 step "The image builds and passes bootc's lint"
-podman build --quiet --build-arg REVISION="$(git -C "$ROOT" rev-parse HEAD)" --tag "$IMAGE" "$ROOT/os"
+base="${POND_BASE:-$(awk '$1 == "FROM" { print $2 }' "$ROOT/os/Containerfile")}"
+podman build --quiet --from "$base" \
+  --label "org.opencontainers.image.base.name=${base%@*}" --label "org.opencontainers.image.base.digest=${base#*@}" \
+  --build-arg REVISION="$(git -C "$ROOT" rev-parse HEAD)" --tag "$IMAGE" "$ROOT/os"
 
 step "The image follows policy"
-base="$(awk '$1 == "FROM" { print $2 }' "$ROOT/os/Containerfile")"
 node "$ROOT/policy/image-facts.ts" "$IMAGE" "$base" >"$work/facts.json"
 conftest test --namespace image --policy "$ROOT/policy" "$work/facts.json"
 
-# The base is pinned, so its packages age. This fails once one of them has a fix the image lacks: time for a newer base.
+# Fedora publishes a fix as a package before it rebuilds the base with it. Until then this fails: try again the next day.
 step "The image lacks no important security update"
 podman run --rm --entrypoint dnf "$IMAGE" --quiet check-upgrade --security --advisory-severities=critical,important
 echo "none pending"

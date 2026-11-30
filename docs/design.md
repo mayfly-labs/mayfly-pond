@@ -132,6 +132,7 @@ flowchart LR
 ```
 
 - **Channels:** `stable` and `beta` tags on `ghcr.io/mayfly-labs/pond`. CI signs with a key pair through `podman push`, and the box's container policy refuses an image without the signature. The policy can list two keys, so a key can be replaced. Boxes pull without signing in, so the image is public even while this repo is private.
+- **Fedora's fixes** ship without a commit. CI builds on the newest `fedora-bootc:45` and labels the image with its digest. Fedora rebuilds that base every day, so each night CI asks the published `beta` whether Fedora has a critical or important update it lacks, and only then builds, proves and publishes a new one. A box reboots for a fix, not for each day's base. `beta` only moves forward: a night's build that ends after a newer commit's push leaves `beta` on the newer one.
 - **When:** `fedora-bootc` turns on bootc's own timer, which reboots whenever it finds an update, every 8 hours. We replace it: `bootc upgrade --download-only` during the day, then `--from-downloaded --apply` at 3 a.m. A reboot before then, such as a power cut, stays on the old image. The owner page sets the time and the channel, pauses updates, or updates now.
 - **Health checks** cover what an update can break, not the apps: `tailscaled` runs, Podman works for `mayfly`, Mayfly answers `/healthz`. Being signed in to Tailscale counts only if the box was before the update, so an expired key never rolls back a good image. Nor does a broken app.
 - **A rolled-back image isn't tried again.** The box remembers which image failed and waits for the next one.
@@ -239,6 +240,7 @@ Checked on 2026-11-30.
 | Tailscale's operator can run Serve without root, and Tailscale works with SELinux enforcing | verified | Tailscale's docs. Only Tailscale SSH has trouble with SELinux |
 | Tailscale keys expire after 180 days by default, and `tailscale status --json` reports the date | verified | Tailscale's docs, and `KeyExpiry` in its source |
 | Mayfly works on Podman 6 | assumed | Its tests run on 5.8 |
+| Fedora rebuilds `fedora-bootc:45` every day | verified | Quay's history of the tag: a new digest each day at about 11:30 UTC |
 | Phones open `pond.local` | assumed | Android's docs say it does since late 2021, not over a VPN. Untested with Tailscale. Nothing from Apple says Safari does. Test both |
 | A passkey works on the box's tailnet name | verified, on paper | `ts.net` is on the Public Suffix List. Untested in a browser |
 | GitHub's arm64 runners work for private repos | verified | GitHub changelog, 2026-01-29: 2 vCPUs and 8 GB |

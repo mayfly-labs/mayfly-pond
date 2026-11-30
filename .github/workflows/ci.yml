@@ -4,6 +4,9 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Every night: build on Fedora's newest base if the published image lacks a fix it has.
+  schedule:
+    - cron: "23 1 * * *"
   # By hand, to keep the appliance this run makes: gh workflow run ci.yml -f appliance=true
   workflow_dispatch:
     inputs:
@@ -53,8 +56,62 @@ jobs:
             pipx run pre-commit==4.7.0 run --hook-stage commit-msg --commit-msg-filename "$RUNNER_TEMP/message"
           done
 
+  base:
+    name: Fedora's newest base, and whether to build on it
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      base: ${{ steps.newest.outputs.base }}
+      build: ${{ steps.build.outputs.build }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # One digest for every build in the run, so both architectures, the VM's image and the appliance's share a base.
+      - name: Find the newest base Fedora has published
+        id: newest
+        run: |
+          tag="$(awk '$1 == "FROM" { sub(/@.*/, "", $2); print $2 }' os/Containerfile)"
+          base="$tag@sha256:$(skopeo inspect --raw "docker://$tag" | sha256sum | cut --delimiter=' ' --fields=1)"
+          echo "$base"
+          echo "base=$base" >>"$GITHUB_OUTPUT"
+      - uses: prefix-dev/setup-pixi@9936258fee697aff89b3fed6ca1f80a382ef694e # v0.11.3
+        if: github.event_name == 'schedule'
+        with:
+          locked: true
+          cache: true
+      - uses: ./.github/actions/setup-podman
+        if: github.event_name == 'schedule'
+      # Fedora rebuilds the base every day. A box reboots for a fix, not for each day's base: at night CI builds only
+      # when the published image lacks a critical or important update Fedora has, as check-image asks of a new one.
+      - name: Decide whether to build
+        id: build
+        env:
+          EVENT: ${{ github.event_name }}
+          TOKEN: ${{ github.token }}
+        run: |
+          build=true
+          if [[ "$EVENT" == schedule ]]; then
+            echo "$TOKEN" | podman login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+            if podman pull --quiet ghcr.io/mayfly-labs/pond:beta >/dev/null; then
+              status=0
+              podman run --rm --entrypoint dnf ghcr.io/mayfly-labs/pond:beta --quiet check-upgrade --security \
+                --advisory-severities=critical,important || status=$?
+              case "$status" in
+                0) build=false && echo "beta lacks no important update" ;;
+                100) echo "beta lacks the updates above" ;;
+                *) exit "$status" ;;
+              esac
+            else
+              echo "Nothing is published as beta yet"
+            fi
+          fi
+          echo "build=$build" >>"$GITHUB_OUTPUT"
+
   image:
     name: Image proof on ${{ matrix.arch }}
+    needs: base
+    if: needs.base.outputs.build == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -79,10 +136,12 @@ jobs:
           cache: true
       - uses: ./.github/actions/setup-podman
       - name: Build the image and prove it meets policy
+        env:
+          POND_BASE: ${{ needs.base.outputs.base }}
         run: pixi run check-image
       # Not published yet: the publish job signs these, the very images the policies proved, once every job has passed.
       - name: Keep the proven image for publishing
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule')
         env:
           TOKEN: ${{ github.token }}
           ARCH: ${{ matrix.arch }}
@@ -92,6 +151,8 @@ jobs:
 
   vm:
     name: The Pond in a VM
+    needs: base
+    if: needs.base.outputs.build == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -110,7 +171,9 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Build the image
-        run: podman build --build-arg REVISION="$GITHUB_SHA" --tag localhost/pond os
+        env:
+          POND_BASE: ${{ needs.base.outputs.base }}
+        run: podman build --from "$POND_BASE" --build-arg REVISION="$GITHUB_SHA" --tag localhost/pond os
       - name: Make a disk from it
         run: vm/disk.sh
       - name: Boot it and prove the Pond does what the design says
@@ -128,6 +191,8 @@ jobs:
   # Beside the VM check: its own disk, whose console is the screen, from the same image.
   appliance:
     name: The appliance as VirtualBox runs it
+    needs: base
+    if: needs.base.outputs.build == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -145,7 +210,9 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Build the image
-        run: podman build --build-arg REVISION="$GITHUB_SHA" --tag localhost/pond os
+        env:
+          POND_BASE: ${{ needs.base.outputs.base }}
+        run: podman build --from "$POND_BASE" --build-arg REVISION="$GITHUB_SHA" --tag localhost/pond os
       - name: Make the appliance's disk
         run: vm/disk.sh --appliance
       - name: Make the OVA, and boot it as VirtualBox would
@@ -172,7 +239,8 @@ jobs:
 
   publish:
     name: Publish the image, signed
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # A push publishes, and the night's build. A run by hand is for its appliance, and leaves boxes be.
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule')
     needs: [checks, commits, image, vm, appliance]
     runs-on: ubuntu-24.04
     # Only this job can sign, and one at a time, so beta moves in order.
@@ -184,6 +252,8 @@ jobs:
       attestations: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
       - uses: prefix-dev/setup-pixi@9936258fee697aff89b3fed6ca1f80a382ef694e # v0.11.3
         with:
           locked: true
@@ -212,7 +282,16 @@ jobs:
           for arch in x86_64 aarch64; do
             podman manifest add localhost/pond:list "docker://ghcr.io/mayfly-labs/pond:ci-$GITHUB_SHA-$arch"
           done
-          for tag in "$GITHUB_SHA" beta; do
+          # beta only moves forward: a night's build that ends after a newer commit's push leaves it on the newer one.
+          tags=("$GITHUB_SHA")
+          on="$(skopeo inspect --creds "$GITHUB_ACTOR:$TOKEN" --format '{{index .Labels "org.opencontainers.image.revision"}}' \
+            docker://ghcr.io/mayfly-labs/pond:beta 2>/dev/null || true)"
+          if [[ -z "$on" ]] || ! git cat-file -e "$on^{commit}" 2>/dev/null || git merge-base --is-ancestor "$on" "$GITHUB_SHA"; then
+            tags+=(beta)
+          else
+            echo "beta stays on $on, a newer commit"
+          fi
+          for tag in "${tags[@]}"; do
             podman manifest push --all --sign-by-sigstore-private-key "$RUNNER_TEMP/key" --sign-passphrase-file "$RUNNER_TEMP/passphrase" \
               --digestfile "$RUNNER_TEMP/digest" localhost/pond:list "docker://ghcr.io/mayfly-labs/pond:$tag"
           done

@@ -39,7 +39,7 @@ The operating system's image builds for x86_64 and aarch64, with Mayfly in it, a
 
 ## Build it and check it
 
-It needs Podman 5 or later with `overlay` storage, Node 24, [pixi](https://pixi.sh) and pre-commit. The VM needs `/dev/kvm`. Nothing needs root. CI runs all of it on every push.
+It needs Podman 5 or later with `overlay` storage, Node 24, [pixi](https://pixi.sh) and pre-commit. The VM needs `/dev/kvm`. Nothing needs root. CI runs all of it on every push, on the newest base Fedora has published, and again at night when the published image lacks a critical or important update Fedora has.
 
 ```sh
 nvm use && npm ci
@@ -56,12 +56,12 @@ The image is safe only if it does what the design says and nothing else. So the 
 
 | What | How |
 |---|---|
-| Containerfile: Fedora bootc pinned by digest. Only `FROM`, `RUN`, `COPY`, `ARG` and `LABEL`. A `RUN` starts only `dnf`, `systemctl`, `sed`, `rm` and `bootc`, joined by `&&` alone. Packages by name, from Fedora's repositories, without weak dependencies. Nothing copied but `rootfs/`. The build ends with `bootc container lint --fatal-warnings` | [OPA](https://www.openpolicyagent.org/) via [conftest](https://www.conftest.dev/): [`containerfile.rego`](policy/containerfile.rego). [hadolint](https://github.com/hadolint/hadolint) in pre-commit |
+| Containerfile: Fedora bootc pinned by digest, for building by hand. CI builds on the newest and labels the image with its digest. Only `FROM`, `RUN`, `COPY`, `ARG` and `LABEL`. A `RUN` starts only `dnf`, `systemctl`, `sed`, `rm` and `bootc`, joined by `&&` alone. Packages by name, from Fedora's repositories, without weak dependencies. Nothing copied but `rootfs/`. The build ends with `bootc container lint --fatal-warnings` | [OPA](https://www.openpolicyagent.org/) via [conftest](https://www.conftest.dev/): [`containerfile.rego`](policy/containerfile.rego). [hadolint](https://github.com/hadolint/hadolint) in pre-commit |
 | Image, exactly: the packages it adds to its base and takes from it, the units that start, the masked units, setuid and setgid files, files with capabilities | [`image.rego`](policy/image.rego), on the facts [`image-facts.ts`](policy/image-facts.ts) collects |
 | Image, never: an SSH server or another way in, `authorized_keys`, npm, pip, compilers, Docker, Kubernetes, sudo rules, kernel arguments, an unlocked account, a second root, files anyone can write, secrets in the environment | the same |
 | Image, always: SELinux enforcing, and the firewall's default zone `pond`, which lets in `dhcpv6-client` alone | the same |
 | In a VM: the health check passes, and a pod is back after a reboot. Before setup, `pond.local` serves the setup page and only TCP 80 answers. Once setup is done nothing answers and `pond.local` no longer resolves, at once and after a reboot | [`vm/check.sh`](vm/check.sh), which scans every TCP port and the usual UDP ports from the Pond's network, over IPv4 and IPv6 |
-| No important or critical security update is pending | `dnf check-upgrade --security`, in the image |
+| No important or critical security update is pending | `dnf check-upgrade --security`, in the image, and each night in the published one |
 | The policies do what they say | `opa test`: 48 tests |
 | Shell scripts, TypeScript, commit messages | shellcheck, `tsc` with `strict`, Conventional Commits, no assistant trailers |
 
