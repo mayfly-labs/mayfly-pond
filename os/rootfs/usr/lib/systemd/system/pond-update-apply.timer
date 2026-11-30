@@ -1,0 +1,9 @@
+[Unit]
+Description=Switch to the Pond's next image at night
+
+[Timer]
+# When nobody's using the apps. Not caught up after a box was off: the next night comes soon enough.
+OnCalendar=*-*-* 03:00
+
+[Install]
+WantedBy=timers.target

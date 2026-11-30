@@ -1,0 +1,7 @@
+[Unit]
+Description=Switch to the Pond's next image, if one was downloaded, and reboot into it
+
+[Service]
+Type=oneshot
+# Nothing downloaded, nothing changes. A reboot before this, such as a power cut, stays on the image it had.
+ExecStart=/usr/bin/bootc upgrade --from-downloaded --apply --quiet

@@ -1,0 +1,8 @@
+[Unit]
+Description=Download the Pond's next image, if there is one, without switching to it
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/bootc upgrade --download-only --quiet

@@ -104,6 +104,7 @@ said "mayfly answers"
 said "tailscale operator"
 said "selinux"
 said "ssh server"
+said "updates"
 
 step "A pod comes back after a reboot"
 await "pod started, rebooting" 420

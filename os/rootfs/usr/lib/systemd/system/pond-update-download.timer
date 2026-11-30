@@ -1,0 +1,11 @@
+[Unit]
+Description=Look for the Pond's next image during the day
+
+[Timer]
+# Spread over the day, so boxes don't all ask the registry at once, and caught up after a box was off.
+OnCalendar=*-*-* 09,15,21:00
+RandomizedDelaySec=2h
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -61,6 +61,10 @@ if [[ ! -e "$STATE/pod" ]]; then
   say "tailscale operator $operator"
   say "selinux $(getenforce)"
   say "ssh server $(systemctl is-enabled sshd.service 2>&1)"
+  for timer in pond-update-download.timer pond-update-apply.timer; do
+    systemctl is-active --quiet "$timer" || failed "$timer isn't waiting"
+  done
+  say "updates download by day and switch at $(systemctl show --property TimersCalendar --value pond-update-apply.timer | grep --only-matching '[0-9][0-9]:[0-9][0-9]' | head -1)"
   as_mayfly podman kube play - <<'EOF' || failed "the pod didn't start"
 apiVersion: v1
 kind: Pod

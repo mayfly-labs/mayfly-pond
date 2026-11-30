@@ -28,6 +28,8 @@ enabled_by_the_pond := {
 	"system/multi-user.target.wants/pond-setup.service",
 	"system/multi-user.target.wants/pond-tailscale.service",
 	"system/multi-user.target.wants/tailscaled.service",
+	"system/timers.target.wants/pond-update-apply.timer",
+	"system/timers.target.wants/pond-update-download.timer",
 	"system/ostree-finalize-staged.service.requires/greenboot-set-rollback-trigger.service",
 	"user/default.target.wants/mayfly.service",
 	"user/default.target.wants/podman-restart.service",
