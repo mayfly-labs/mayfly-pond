@@ -3,8 +3,9 @@ Description=Pond setup page
 # Once setup is done, nothing listens on the home network.
 ConditionPathExists=!/var/lib/pond/setup-done
 Requires=avahi-daemon.service
-Wants=firewalld.service
-After=avahi-daemon.service firewalld.service
+# Once the firewall has loaded its rules, which would otherwise drop the page's opening as they load.
+Requires=pond-firewall.service
+After=avahi-daemon.service pond-firewall.service
 
 [Service]
 DynamicUser=yes
