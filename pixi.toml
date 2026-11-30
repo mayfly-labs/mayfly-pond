@@ -1,0 +1,13 @@
+# Tools that check the Pond's image, pinned by pixi.lock so they match locally and in CI.
+[workspace]
+name = "mayfly-pond"
+channels = ["conda-forge"]
+platforms = ["linux-64", "linux-aarch64"]
+
+[dependencies]
+conftest = "==0.71.1"
+# Runs the policies' tests. conftest can too, ten times slower, and gives up on a test after 5 seconds.
+opa = "==1.23.0"
+
+[tasks]
+check-image = "os/check.sh"

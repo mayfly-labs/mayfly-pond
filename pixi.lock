@@ -1,0 +1,41 @@
+version: 6
+environments:
+  default:
+    channels:
+    - url: https://conda.anaconda.org/conda-forge/
+    packages:
+      linux-64:
+      - conda: https://conda.anaconda.org/conda-forge/linux-64/conftest-0.71.1-hfc2019e_0.conda
+      - conda: https://conda.anaconda.org/conda-forge/linux-64/opa-1.23.0-hfc2019e_0.conda
+      linux-aarch64:
+      - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/conftest-0.71.1-h22914b5_0.conda
+      - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/opa-1.23.0-h22914b5_0.conda
+packages:
+- conda: https://conda.anaconda.org/conda-forge/linux-64/conftest-0.71.1-hfc2019e_0.conda
+  sha256: c26b9064fc0c7745d7b5a149143aa02cebe3a41346ffd918333f49b0e2e214a8
+  md5: 6ef890b4be9b4f05a8678fc40eaa9270
+  license: Apache-2.0
+  license_family: APACHE
+  size: 21596179
+  timestamp: 1791288205726
+- conda: https://conda.anaconda.org/conda-forge/linux-aarch64/conftest-0.71.1-h22914b5_0.conda
+  sha256: 4b23bc8e89f8cd48c82f97105473bebfce33ccc70cd6fb63c54c7f8a87528598
+  md5: 5229f97577c816ae0dc4bf5a560c8aab
+  license: Apache-2.0
+  license_family: APACHE
+  size: 19612055
+  timestamp: 1791288201586
+- conda: https://conda.anaconda.org/conda-forge/linux-64/opa-1.23.0-hfc2019e_0.conda
+  sha256: 99135a705731a4d37e234fb00c2d73a468f79ae096639c2eb3a446ed184493e9
+  md5: df755f10c5bffda12ac7e302eb653a22
+  license: Apache-2.0
+  license_family: APACHE
+  size: 13203117
+  timestamp: 1795734882899
+- conda: https://conda.anaconda.org/conda-forge/linux-aarch64/opa-1.23.0-h22914b5_0.conda
+  sha256: 208efa03de8f8e750683952e6dcd6b88e29e6bcd9261345bd5950e93f302ce3d
+  md5: 4b0356659d86c2bdccbeabe72f4ff1ff
+  license: Apache-2.0
+  license_family: APACHE
+  size: 11858559
+  timestamp: 1795734889353
