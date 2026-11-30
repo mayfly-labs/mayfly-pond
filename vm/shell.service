@@ -1,4 +1,4 @@
-# Not part of the Pond: vm/shell.sh hands this to the VM as a systemd credential, with the welcome it shows.
+# Not part of the Pond: vm/shell.sh hands this to the VM as a systemd credential.
 [Unit]
 Description=A root shell on the console
 After=systemd-user-sessions.service
@@ -7,8 +7,7 @@ Conflicts=serial-getty@ttyS0.service
 [Service]
 Environment=HOME=/root TERM=xterm-256color
 WorkingDirectory=/root
-LoadCredential=welcome
-ExecStartPre=/usr/bin/cat %d/welcome
+ExecStartPre=/usr/bin/printf '\nA root shell, which the firmware of this VM let in.\nThe setup page is at http://localhost:8080\nLeave with poweroff, or Ctrl-A then X.\n'
 ExecStart=/bin/bash --login
 StandardInput=tty
 StandardOutput=tty
