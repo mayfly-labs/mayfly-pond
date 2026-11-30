@@ -1,0 +1,3 @@
+# Fedora's bootc images leave the root filesystem's type to whoever builds on them.
+[install.filesystem.root]
+type = "ext4"

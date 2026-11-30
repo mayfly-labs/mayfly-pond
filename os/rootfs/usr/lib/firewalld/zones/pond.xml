@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<zone>
+  <short>Pond</short>
+  <description>Nothing comes in from the network. The setup page opens what it needs while it runs.</description>
+  <service name="dhcpv6-client"/>
+</zone>

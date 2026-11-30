@@ -1,0 +1,12 @@
+[Unit]
+Description=Mayfly
+# The unit is there for every user, and only mayfly runs it.
+ConditionUser=mayfly
+
+[Service]
+ExecStart=/usr/bin/node-24 /usr/lib/mayfly/placeholder.mts
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=default.target

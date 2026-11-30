@@ -1,0 +1,21 @@
+[Unit]
+Description=Pond setup page
+# Once setup is done, nothing listens on the home network.
+ConditionPathExists=!/var/lib/pond/setup-done
+Requires=avahi-daemon.service
+Wants=firewalld.service
+After=avahi-daemon.service firewalld.service
+
+[Service]
+DynamicUser=yes
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+# The firewall lets in the page and pond.local only while the page runs.
+ExecStartPre=+/usr/bin/firewall-cmd --quiet --add-service=http --add-service=mdns
+ExecStart=/usr/bin/node-24 /usr/lib/pond/setup.mts
+ExecStopPost=+/usr/bin/firewall-cmd --quiet --remove-service=http --remove-service=mdns
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

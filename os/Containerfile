@@ -1,0 +1,31 @@
+# The Pond's operating system: Fedora bootc with Podman, Tailscale and Mayfly, for x86_64 and aarch64.
+# docs/design.md says why each piece is here, and policy/ holds the build and the image to it.
+FROM quay.io/fedora/fedora-bootc:45@sha256:9c71e5850c7cc5f2c249c48809294b96dff2a4dfa7cd99557f6e384ed5d98e40
+
+# firewalld closes the home network, greenboot rolls back an update that fails its health check, and Node 24 runs Mayfly.
+# The SSH server goes: nothing gets into a Pond but its page.
+# Only what they need comes with them, so no npm. Their versions are the day's Fedora, not pinned: its mirrors keep
+# only the latest of each.
+# hadolint ignore=DL3041
+RUN dnf --assumeyes --setopt=install_weak_deps=False install firewalld greenboot nodejs24 tailscale \
+    && dnf --assumeyes remove openssh-server \
+    && dnf clean all \
+    && rm --recursive --force /run/dnf /var/cache/ldconfig /var/cache/libdnf5 /var/cache/tailscale /var/lib/dnf /var/lib/tailscale /var/log/dnf5.log
+
+COPY rootfs/ /
+
+# Avahi starts with the setup page, not at boot. bootc's own timer would reboot the box whenever it found an update,
+# and the other one tells Fedora's mirrors every week that this system exists.
+RUN sed --in-place 's/^DefaultZone=.*/DefaultZone=pond/' /etc/firewalld/firewalld.conf \
+    && systemctl enable firewalld.service greenboot-healthcheck.service pond-setup.service tailscaled.service \
+    && systemctl disable avahi-daemon.service avahi-daemon.socket bootc-fetch-apply-updates.timer rpm-ostree-countme.timer \
+    && systemctl mask bootc-fetch-apply-updates.timer \
+    && systemctl --global enable mayfly.service podman-restart.service \
+    && bootc container lint --fatal-warnings
+
+# Last, so a new commit doesn't build the layers above again.
+ARG REVISION
+LABEL org.opencontainers.image.title="pond" \
+      org.opencontainers.image.description="Mayfly Pond: Fedora bootc with rootless Podman, Tailscale and Mayfly" \
+      org.opencontainers.image.source="https://github.com/mayfly-labs/mayfly-pond" \
+      org.opencontainers.image.revision="${REVISION}"
