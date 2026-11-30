@@ -300,7 +300,11 @@ jobs:
       - name: Check the signature with the key the image carries
         env:
           DIGEST: ${{ steps.publish.outputs.digest }}
-        run: pixi exec --spec cosign cosign verify --key os/rootfs/etc/pki/containers/pond.pub --insecure-ignore-tlog=true "ghcr.io/mayfly-labs/pond@$DIGEST"
+        # The owner's signature is beside the image, where a Pond looks: cosign 3.1 looks first at the attestations, signed by
+        # certificate, unless told to.
+        run: |
+          pixi exec --spec "cosign==3.1.4" cosign verify --new-bundle-format=false --key os/rootfs/etc/pki/containers/pond.pub \
+            --insecure-ignore-tlog=true "ghcr.io/mayfly-labs/pond@$DIGEST"
       # GitHub keeps attestations for public repositories alone, on the organization's plan.
       - if: ${{ !github.event.repository.private }}
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2

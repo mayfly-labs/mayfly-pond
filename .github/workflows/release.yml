@@ -43,7 +43,10 @@ jobs:
           skopeo inspect --raw "docker://$IMAGE:$GITHUB_SHA" >"$RUNNER_TEMP/manifest" \
             || { echo "$IMAGE:$GITHUB_SHA isn't published: tag a commit of main's once its CI has passed"; exit 1; }
           digest="sha256:$(sha256sum "$RUNNER_TEMP/manifest" | cut --delimiter ' ' --fields 1)"
-          pixi exec --spec cosign cosign verify --key os/rootfs/etc/pki/containers/pond.pub --insecure-ignore-tlog=true "$IMAGE@$digest" >/dev/null
+          # The owner's signature is beside the image, where a Pond looks: cosign looks first at the attestations, signed by
+          # certificate, unless told to. That's cosign 3.1's way, and why it's pinned.
+          pixi exec --spec "cosign==3.1.4" cosign verify --new-bundle-format=false --key os/rootfs/etc/pki/containers/pond.pub \
+            --insecure-ignore-tlog=true "$IMAGE@$digest" >/dev/null
           echo "DIGEST=$digest" >>"$GITHUB_ENV"
           echo "$IMAGE@$digest, signed with the owner's key"
       # The installer's disk, the Pond's and Fedora CoreOS take about 15 GB between them.
@@ -82,7 +85,8 @@ jobs:
           for tag in "$VERSION" stable; do
             skopeo copy --quiet --all --preserve-digests --dest-creds "$GITHUB_ACTOR:$TOKEN" "docker://$IMAGE@$DIGEST" "docker://$IMAGE:$tag"
           done
-          pixi exec --spec cosign cosign verify --key os/rootfs/etc/pki/containers/pond.pub --insecure-ignore-tlog=true "$IMAGE:stable" >/dev/null
+          pixi exec --spec "cosign==3.1.4" cosign verify --new-bundle-format=false --key os/rootfs/etc/pki/containers/pond.pub \
+            --insecure-ignore-tlog=true "$IMAGE:stable" >/dev/null
           echo "$IMAGE:$VERSION and :stable are $DIGEST"
       - name: Publish the release, with the appliance
         env:
