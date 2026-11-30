@@ -1,0 +1,63 @@
+<div align="center">
+
+<h1>
+<img src="assets/logo.svg" alt="" width="220"><br>
+Mayfly Pond
+</h1>
+
+<p><em>Because every little app needs a <s>pond</s> home.</em></p>
+
+<p>
+<img alt="Status: early" src="https://img.shields.io/badge/status-early-FF9A52?style=flat-square">
+<a href="https://docs.fedoraproject.org/en-US/bootc/"><img alt="Fedora bootc 45" src="https://img.shields.io/badge/Fedora%20bootc-45-51A2DA?style=flat-square&logo=fedora&logoColor=white"></a>
+<a href="https://podman.io"><img alt="Runs on Podman, rootless" src="https://img.shields.io/badge/runs%20on-Podman%2C%20rootless-892CA0?style=flat-square&logo=podman&logoColor=white"></a>
+<a href="https://tailscale.com"><img alt="Network: Tailscale" src="https://img.shields.io/badge/network-Tailscale-242424?style=flat-square&logo=tailscale&logoColor=white"></a>
+<a href="https://www.openpolicyagent.org/"><img alt="Held to policy: OPA" src="https://img.shields.io/badge/held%20to%20policy-OPA-7D9199?style=flat-square&logo=openpolicyagent&logoColor=white"></a>
+<img alt="SELinux: enforcing" src="https://img.shields.io/badge/SELinux-enforcing-2A1E3F?style=flat-square">
+<img alt="Architectures: x86_64 and aarch64" src="https://img.shields.io/badge/arch-x86__64%20%C2%B7%20aarch64-2A1E3F?style=flat-square">
+</p>
+
+<p>
+<a href="https://en.wikipedia.org/wiki/Mayfly"><img alt="Habitat: fresh water" src="https://img.shields.io/badge/habitat-fresh%20water-2A1E3F?style=flat-square"></a>
+<img alt="Nymph stage: months to years" src="https://img.shields.io/badge/nymph%20stage-months%20to%20years-E2475E?style=flat-square">
+<img alt="Screen: none" src="https://img.shields.io/badge/screen-none-2A1E3F?style=flat-square">
+<img alt="SSH: nope" src="https://img.shields.io/badge/SSH-nope-E2475E?style=flat-square">
+</p>
+
+</div>
+
+A small box that stays on at home and runs [Mayfly](https://github.com/JGalego/mayfly), so a maker's apps keep answering when their laptop closes.
+
+The operating system's image builds for x86_64 and aarch64, with a placeholder where Mayfly will be. [The design](docs/design.md) says what a Pond is, what is verified and what is still assumed.
+
+| Folder | What is in it |
+|---|---|
+| [`os/`](os) | The Pond's operating system: Fedora bootc with rootless Podman, Tailscale, a firewall and a health check |
+| [`policy/`](policy) | What the build may do and what the image may be, as OPA policies with their own tests |
+| [`docs/`](docs) | The design |
+
+## Build it and check it
+
+It needs Podman 5 or later with `overlay` storage, Node 24, [pixi](https://pixi.sh) and pre-commit. Nothing needs root.
+
+```sh
+nvm use && npm ci
+pre-commit install
+pixi run check-image   # builds localhost/pond and holds it to the policies
+```
+
+## What is checked
+
+The image is safe only if it does what the design says and nothing else. So the checks pin what it is, not only what it must avoid: a new base image or package that turns a unit on, adds a setuid file or brings another package along fails until someone has read the change and written it into the policy.
+
+| What | How |
+|---|---|
+| Containerfile: Fedora bootc pinned by digest. Only `FROM`, `RUN`, `COPY`, `ARG` and `LABEL`. A `RUN` starts only `dnf`, `systemctl`, `sed`, `rm` and `bootc`, joined by `&&` alone. Packages by name, from Fedora's repositories, without weak dependencies. Nothing copied but `rootfs/`. The build ends with `bootc container lint --fatal-warnings` | [OPA](https://www.openpolicyagent.org/) via [conftest](https://www.conftest.dev/): [`containerfile.rego`](policy/containerfile.rego). [hadolint](https://github.com/hadolint/hadolint) in pre-commit |
+| Image, exactly: the packages it adds to its base and takes from it, the units that start, the masked units, setuid and setgid files, files with capabilities | [`image.rego`](policy/image.rego), on the facts [`image-facts.ts`](policy/image-facts.ts) collects |
+| Image, never: an SSH server or another way in, `authorized_keys`, npm, pip, compilers, Docker, Kubernetes, sudo rules, kernel arguments, an unlocked account, a second root, files anyone can write, secrets in the environment | the same |
+| Image, always: SELinux enforcing, and the firewall's default zone `pond`, which lets in `dhcpv6-client` alone | the same |
+| No important or critical security update is pending | `dnf check-upgrade --security`, in the image |
+| The policies do what they say | `opa test`: 48 tests |
+| Shell scripts, TypeScript, commit messages | shellcheck, `tsc` with `strict`, Conventional Commits, no assistant trailers |
+
+Not yet: the image hasn't booted, in a VM or on a Pi. The build isn't reproducible, since its packages are the day's Fedora. Nothing is signed or published.
