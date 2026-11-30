@@ -26,7 +26,9 @@ const LISTING_BYTES = 512 * 1024 * 1024;
 
 const [image, base] = process.argv.slice(2);
 if (image === undefined || base === undefined) throw new Error("usage: image-facts.ts <image> <base>");
-const [inspected] = JSON.parse(podman("image", "inspect", image)) as { Config: object; Size: number }[];
+const [inspected] = JSON.parse(podman("image", "inspect", image)) as { Config: object; Size: number; Os: string; Architecture: string }[];
+// The base is a list of images, one for each architecture, and the image is compared with the one it was built on.
+const platform = `${inspected?.Os}/${inspected?.Architecture}`;
 const dir = mkdtempSync(join(tmpdir(), "pond-facts-"));
 try {
   const files = listFiles(image, dir);
@@ -36,7 +38,7 @@ try {
 }
 
 function listFiles(image: string, dir: string): FileFact[] {
-  const container = podman("create", image).trim();
+  const container = podman("create", "--platform", platform, image).trim();
   try {
     podman("export", "--output", join(dir, "fs.tar"), container);
     const listing = execFileSync("tar", ["--numeric-owner", "-tvf", join(dir, "fs.tar")], { encoding: "utf8", maxBuffer: LISTING_BYTES });
@@ -79,12 +81,12 @@ function changedPackages(image: string, base: string): { added: string[]; remove
 }
 
 function packagesOf(image: string): Set<string> {
-  return new Set(podman("run", "--rm", "--network", "none", "--entrypoint", "rpm", image, "--query", "--all", "--queryformat", "%{NAME}\\n").split("\n").filter(Boolean));
+  return new Set(podman("run", "--rm", "--platform", platform, "--network", "none", "--entrypoint", "rpm", image, "--query", "--all", "--queryformat", "%{NAME}\\n").split("\n").filter(Boolean));
 }
 
 /** Each file that holds Linux capabilities, which tar doesn't list, as `getcap` prints it: "/usr/bin/newuidmap cap_setuid=ep". */
 function capabilities(image: string): string[] {
-  return podman("run", "--rm", "--network", "none", "--entrypoint", "getcap", image, "-r", "/usr", "/etc", "/opt").split("\n").filter(Boolean).sort();
+  return podman("run", "--rm", "--platform", platform, "--network", "none", "--entrypoint", "getcap", image, "-r", "/usr", "/etc", "/opt").split("\n").filter(Boolean).sort();
 }
 
 /** The text of each file the policy reads, by its path. */
