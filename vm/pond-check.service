@@ -1,0 +1,12 @@
+# Not part of the Pond: vm/check.sh hands this to the VM as a systemd credential, with the script it runs.
+[Unit]
+Description=Check the Pond from the inside
+After=greenboot-healthcheck.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+LoadCredential=pond-check
+ExecStart=/bin/bash %d/pond-check
+StandardOutput=journal+console
+StandardError=journal+console

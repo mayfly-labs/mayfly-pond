@@ -1,0 +1,162 @@
+#!/usr/bin/env bash
+# Boots out/pond.qcow2 on a home network of its own and proves what the design promises of a Pond:
+#   - its health check passes, and a pod comes back after a reboot;
+#   - before setup, pond.local answers with the setup page, and nothing else on the box can be reached;
+#   - once setup is done, nothing on the box can be reached from the home network at all.
+# Run it after vm/disk.sh.
+set -euo pipefail
+# shellcheck source=lib.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+inside || enter "$@"
+
+cd /out
+readonly LAN=192.168.77
+# The UDP ports a home box might answer on: DNS, DHCP, NTP, NetBIOS, SNMP, IPsec, SSDP, mDNS, LLMNR and Tailscale's own.
+readonly UDP_PORTS=53,67,68,123,137,161,500,1900,4500,5353,5355,41641
+qemu=""
+# Where the console's log stood when the Pond last started, so each step reads only what was said since.
+mark=0
+trap '[[ -z "$qemu" ]] || kill "$qemu" 2>/dev/null || true' EXIT
+
+step() { printf '\n== %s\n' "$1"; }
+
+# The home network: a bridge the Pond plugs into, with this container as its router, its DHCP and DNS, and the phone.
+home_network() {
+  ip link add lan type bridge
+  ip address add "$LAN.1/24" dev lan
+  ip link set lan up
+  ip tuntap add dev pond mode tap
+  ip link set pond master lan
+  ip link set pond up
+  nft "add table ip nat; add chain ip nat postrouting { type nat hook postrouting priority srcnat; }; add rule ip nat postrouting ip saddr $LAN.0/24 oifname != lan masquerade"
+  dnsmasq --user=root --interface=lan --bind-interfaces --dhcp-range="$LAN.50,$LAN.99,1h" --dhcp-leasefile=/tmp/leases
+}
+
+# How a phone finds pond.local: multicast DNS, here through Avahi and the system's resolver.
+phone() {
+  printf '[server]\nallow-interfaces=lan\nuse-ipv6=no\nenable-dbus=no\n\n[publish]\ndisable-publishing=yes\n' >/etc/avahi/avahi-daemon.conf
+  mkdir -p /run/avahi-daemon
+  avahi-daemon --daemonize --no-drop-root --no-chroot
+  sed --in-place 's/^hosts:.*/hosts: files mdns4_minimal [NOTFOUND=return] dns/' /etc/nsswitch.conf
+}
+
+# Starts the Pond on a copy of its disk, so the disk stays as it was built. The check that runs inside it goes in as
+# systemd credentials, through the VM's firmware.
+boot() {
+  [[ -e check.qcow2 ]] || qemu-img create -q -f qcow2 -b pond.qcow2 -F qcow2 check.qcow2
+  rm -f /tmp/monitor
+  mark="$(wc --lines <console.log)"
+  qemu-system-x86_64 -machine q35,accel=kvm -cpu host -smp 2 -m 2048 -display none \
+    -chardev file,id=console,path=console.log,append=on -serial chardev:console \
+    -monitor unix:/tmp/monitor,server=on,wait=off \
+    -drive if=virtio,file=check.qcow2,cache=unsafe \
+    -netdev tap,id=lan,ifname=pond,script=no,downscript=no -device virtio-net-pci,netdev=lan \
+    -smbios "type=11,value=io.systemd.credential.binary:systemd.extra-unit.pond-check.service=$(base64 --wrap=0 /vm/pond-check.service)" \
+    -smbios "type=11,value=io.systemd.credential.binary:systemd.unit-dropin.multi-user.target~pond-check=$(printf '[Unit]\nWants=pond-check.service\n' | base64 --wrap=0)" \
+    -smbios "type=11,value=io.systemd.credential.binary:pond-check=$(base64 --wrap=0 /vm/pond-check.sh)" &
+  qemu=$!
+}
+
+# Presses the power button and waits for the Pond to shut down.
+power_off() {
+  echo system_powerdown | nc --send-only --unixsock /tmp/monitor
+  for _ in $(seq 120); do
+    kill -0 "$qemu" 2>/dev/null || break
+    sleep 1
+  done
+  if kill -0 "$qemu" 2>/dev/null; then die "The Pond didn't shut down"; fi
+  qemu=""
+}
+
+# Waits for a line the check inside the Pond writes to its console.
+await() {
+  local line="POND-CHECK $1"
+  for _ in $(seq "${2:-300}"); do
+    if grep --quiet --text "POND-CHECK FAILED" console.log; then
+      grep --text --before-context 30 "POND-CHECK FAILED" console.log
+      die "The check inside the Pond failed"
+    fi
+    grep --quiet --text --fixed-strings "$line" console.log && return
+    kill -0 "$qemu" 2>/dev/null || die "QEMU stopped: see out/console.log"
+    sleep 1
+  done
+  tail --lines 40 console.log
+  die "The Pond didn't say \"$1\" in time: see out/console.log"
+}
+
+# What the check inside the Pond said since it last started, for the lines that begin this way.
+said() { tail --lines "+$((mark + 1))" console.log | grep --text --only-matching "POND-CHECK $1.*" | sed 's/^POND-CHECK //; s/\r$//' | sort --unique || true; }
+
+# The ports of one kind that answer at an address, on one line: "80" or "".
+open_ports() {
+  nmap -n -Pn "$@" -oG - | grep --only-matching --extended-regexp '[0-9]+/open/' | cut --delimiter=/ --fields=1 | sort --numeric-sort | paste --serial --delimiters=' '
+}
+
+# Looks at the Pond from the home network: every TCP port, and the UDP ports above, over IPv4 and IPv6.
+reachable() {
+  local tcp="$1" udp="$2" found address family
+  for address in "$ipv4" "$ipv6"; do
+    family=()
+    [[ "$address" == *:* ]] && family=(-6)
+    found="$(open_ports "${family[@]}" -sT -p- --min-rate 3000 "$address")"
+    echo "TCP ports open at $address: ${found:-none}"
+    [[ "$found" == "$tcp" ]] || die "Expected ${tcp:-none}"
+    found="$(open_ports "${family[@]}" -sU -p "$UDP_PORTS" "$address")"
+    echo "UDP ports answering at $address: ${found:-none}"
+    [[ "$found" == "$udp" ]] || die "Expected ${udp:-none}"
+  done
+}
+
+[[ -e pond.qcow2 ]] || die "No out/pond.qcow2: run vm/disk.sh first"
+rm -f check.qcow2 console.log
+touch console.log
+home_network
+phone
+
+step "The Pond boots, and its health check passes"
+boot
+await "health check passed"
+await "ssh server"
+said "health check"
+said "mayfly answers"
+said "selinux"
+said "ssh server"
+
+step "A pod comes back after a reboot"
+await "pod started, rebooting" 420
+await "pod back after the reboot" 420
+await "ready before setup"
+echo "back, started by Podman with mayfly's session"
+
+step "Before setup, pond.local answers with the setup page"
+ipv4="$(getent ahostsv4 pond.local | awk 'NR == 1 { print $1 }')"
+[[ -n "$ipv4" ]] || die "pond.local didn't resolve"
+echo "pond.local is $ipv4"
+curl --fail --silent --show-error --max-time 5 http://pond.local/ | grep --only-matching '<p>.*</p>' || die "No setup page at http://pond.local/"
+ping -6 -c 2 -q ff02::1%lan >/dev/null || true
+ipv6="$(ip -6 neighbour show dev lan | awk '$1 ~ /^fe80:/ { print $1; exit }')%lan"
+[[ "$ipv6" != "%lan" ]] || die "The Pond has no IPv6 address on the home network"
+
+step "Before setup, nothing else on the Pond can be reached"
+said "listens"
+reachable "80" "5353"
+
+step "Once setup is done, nothing on the Pond can be reached"
+power_off
+boot
+await "setup marked done"
+said "listens"
+reachable "" ""
+if getent hosts pond.local >/dev/null; then die "pond.local still resolves"; fi
+echo "pond.local no longer resolves"
+
+step "It stays that way after a reboot, and the health check still passes"
+power_off
+boot
+await "ready after setup"
+said "setup page"
+said "listens"
+reachable "" ""
+power_off
+
+printf '\nThe Pond does what the design says.\n'

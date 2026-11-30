@@ -1,0 +1,8 @@
+# What it takes to run the Pond in a VM without root: QEMU, and a home network to put around it, with a router's DHCP
+# and DNS, a phone's way of finding pond.local, and a look at every port from outside.
+FROM quay.io/fedora/fedora:45@sha256:9a25fbd290b867469a9da1ba235b81a41fdde57e007532efb25c34ccde0442ed
+
+# hadolint ignore=DL3041
+RUN dnf --assumeyes --setopt=install_weak_deps=False install \
+        avahi curl dnsmasq iproute iputils jq nftables nmap nmap-ncat nss-mdns qemu-img qemu-system-x86-core xz \
+    && dnf clean all
