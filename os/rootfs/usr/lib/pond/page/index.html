@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="stylesheet" href="setup.css">
+    <link rel="icon" href="logo.svg" type="image/svg+xml">
+    <title>Set up your Pond</title>
+  </head>
+  <body>
+    <main>
+      <img src="logo.svg" alt="" class="logo">
+      <h1>Set up your Pond</h1>
+
+      <section data-step="code">
+        <p>Type the code your Pond shows</p>
+        <form id="code-form">
+          <input id="code" type="text" required autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX" aria-label="Setup code">
+          <button type="submit">Go on</button>
+        </form>
+        <p class="quiet">On Android pause Tailscale until your Pond has joined your tailnet</p>
+      </section>
+
+      <section data-step="join" hidden>
+        <h2>Join your tailnet</h2>
+        <p>Sign in with the account your phone's Tailscale app uses</p>
+        <a id="login" class="button" target="_blank" rel="noopener" hidden>Sign in to Tailscale</a>
+        <p id="login-wait" class="quiet">Asking Tailscale for a link…</p>
+      </section>
+
+      <section data-step="confirm" hidden>
+        <h2>Is this your tailnet?</h2>
+        <p>Your Pond joined the tailnet of <code id="account"></code></p>
+        <div class="actions">
+          <button id="not-mine" type="button" class="secondary">No so sign it out</button>
+          <button id="mine" type="button">Yes it's mine</button>
+        </div>
+      </section>
+
+      <section data-step="https" hidden>
+        <h2>Turn on HTTPS</h2>
+        <p>Choose Enable HTTPS under DNS in Tailscale's admin console</p>
+        <a class="button" href="https://login.tailscale.com/admin/dns" target="_blank" rel="noopener">Open DNS settings</a>
+        <p class="quiet">This page goes on once it's on</p>
+      </section>
+
+      <section data-step="pair" hidden>
+        <h2>Pair your phone</h2>
+        <p id="key-expiry" hidden>First turn off key expiry for <code>pond</code> in <a href="https://login.tailscale.com/admin/machines" target="_blank" rel="noopener">Machines</a> so your Pond stays on your tailnet</p>
+        <p>Turn Tailscale back on in your phone and open Mayfly</p>
+        <a id="pair" class="button" target="_blank" rel="noopener" hidden>Open Mayfly</a>
+        <p id="pair-problem" class="quiet" hidden></p>
+        <p class="quiet">The link works once</p>
+      </section>
+
+      <section data-step="done" hidden>
+        <h2>Your Pond is ready</h2>
+        <p>Mayfly is at <code id="host"></code> on your tailnet and nothing on your Pond listens on your home network</p>
+      </section>
+
+      <p id="error" role="alert" hidden></p>
+    </main>
+    <script src="setup.js"></script>
+  </body>
+</html>

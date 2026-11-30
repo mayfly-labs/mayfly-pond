@@ -83,6 +83,8 @@ elif [[ ! -e "$STATE/open" ]]; then
   done
   [[ "$(pod_state)" == running ]] || failed "the pod didn't come back after the reboot"
   say "pod back after the reboot"
+  # What a VM shows on its screen, for vm/check.sh to set the Pond up with from outside.
+  say "setup code $(cat /var/lib/pond/setup-code)"
   listeners
   touch "$STATE/open"
   say "ready before setup"

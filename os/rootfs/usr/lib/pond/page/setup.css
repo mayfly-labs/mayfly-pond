@@ -1,0 +1,122 @@
+/* The Pond's colours: dusk on the water, light by day and dark by night. */
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fffdf8, #1b1428);
+  --text: light-dark(#2a1e3f, #fff3d1);
+  --muted: light-dark(#6b5d7a, #cbbfa8);
+  --line: light-dark(#ebdcc0, #3d2f55);
+  --accent: #e2475e;
+  --on-accent: #fffdf8;
+  font: 16px/1.5 system-ui, sans-serif;
+  color: var(--text);
+  background: var(--bg);
+}
+
+[hidden] {
+  display: none !important;
+}
+
+body {
+  margin: 0;
+}
+
+main {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  max-width: 26rem;
+  margin: 8vh auto;
+  padding: 0 1.25rem;
+}
+
+.logo {
+  width: 9rem;
+  align-self: center;
+}
+
+h1 {
+  margin: 0;
+  font-size: 1.6rem;
+  text-align: center;
+}
+
+h2 {
+  margin: 0;
+  font-size: 1.2rem;
+}
+
+section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1.25rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+p {
+  margin: 0;
+}
+
+.quiet {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+form,
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.actions > * {
+  flex: 1;
+}
+
+input {
+  flex: 1;
+  min-width: 0;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font: 1rem ui-monospace, monospace;
+  text-transform: uppercase;
+  color: inherit;
+  background: transparent;
+}
+
+button,
+.button {
+  padding: 0.6rem 1rem;
+  border: 0;
+  border-radius: 8px;
+  font: inherit;
+  font-weight: 600;
+  text-align: center;
+  text-decoration: none;
+  color: var(--on-accent);
+  background: var(--accent);
+  cursor: pointer;
+}
+
+.secondary {
+  color: var(--text);
+  background: transparent;
+  border: 1px solid var(--line);
+}
+
+code {
+  padding: 0.1rem 0.35rem;
+  border-radius: 4px;
+  background: var(--line);
+}
+
+a {
+  color: var(--accent);
+}
+
+#error {
+  color: var(--accent);
+  text-align: center;
+}

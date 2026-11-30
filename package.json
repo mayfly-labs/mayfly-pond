@@ -6,7 +6,8 @@
     "node": ">=24"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "node --test \"os/test/*.test.mts\""
   },
   "devDependencies": {
     "@types/node": "24.19.4",

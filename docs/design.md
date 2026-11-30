@@ -248,6 +248,8 @@ Checked on 2026-11-30.
 | firewalld has its rules in place once systemd says it started | no | It takes its D-Bus name first: CI found LLMNR's port 5355 open for seconds after boot, and the setup page's port dropped as the rules loaded. NetworkManager and the setup page now wait for `firewall-cmd --state` |
 | A unit's failing condition keeps systemd from starting what it requires | no | Avahi came back after setup, required by the setup page that didn't start. Avahi has the condition too |
 | The tab's page works as the owner page in a browser, on a phone's screen too | verified | Headless Chromium, paired with the real pond shell, at 1280 and 390 pixels wide |
+| A VM's screen shows the setup code | assumed | The code goes to the console with the journal. CI reads it from inside. VirtualBox's and VMware's screens are for the owner to see once |
+| The setup page, as mayfly in its sandbox, joins the box to a tailnet | verified, up to signing in | CI's VM sets the Pond up from outside: a wrong code refused, the right one taken, and the link Tailscale gives to sign in |
 | The pond shell runs as an ordinary user, with its state, keys and mail account in files only it can read | verified | Run on Podman 5.8 with a stand-in for Tailscale: health, an owner's pairing link, pairing, and the owner page's Settings |
 
 ## Decisions
@@ -270,5 +272,5 @@ Made on 2026-11-30.
 2. An image for x86_64 and aarch64: Fedora bootc 45, Tailscale, Avahi, firewalld, no SSH server, the `mayfly` user and Mayfly's pond shell, copied from its published image at a pinned digest. Done, and held to [`policy/`](../policy) for both. Booting it in QEMU on x86_64, in [`vm/`](../vm), passes in CI.
 3. CI building both architectures natively, on `ubuntu-24.04` and `ubuntu-24.04-arm`, and booting the x86_64 image. Done.
 4. The mayfly repo's changes. Done, unpublished: the shared controller, owner's devices and the recovery code, the owner page, and the pond shell. Still to do: the Pond's wording and settings on the page, publishing the shell as a signed image, Podman 6, a version on the state, and restoring onto a new box.
-5. The setup page's real flow, updates at 3 a.m. with their health checks, signing, and backups.
+5. The setup page's real flow: written, and checked by CI's VM up to the link Tailscale gives. Then updates at 3 a.m. with their health checks, signing, and backups.
 6. The VM appliance, and then, on a Pi, the Pi disk image.

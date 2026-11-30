@@ -1,0 +1,110 @@
+// What setup shows at each step, from what Tailscale and Mayfly say, and who may ask: the one who brought the setup code.
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+
+/** Wrong codes in a row before setup stops listening to codes for a while. */
+export const WRONG_CODES = 5;
+export const LOCKED_MS = 60_000;
+// A pairing link this close to expiring is swapped for a new one, so the owner never opens a dead one.
+const FRESH_MS = 60_000;
+
+/** Where setup stands, as the page shows it. */
+export type Step =
+  | { readonly step: "join"; readonly loginUrl: string | null }
+  | { readonly step: "confirm"; readonly account: string }
+  | { readonly step: "https" }
+  | { readonly step: "pair"; readonly url: string | null; readonly keyExpires: boolean; readonly problem?: string }
+  | { readonly step: "done"; readonly host: string };
+
+/** What Tailscale says of the box: not on a tailnet yet, with the link that signs it in once there is one, or on one. */
+export type TailnetState =
+  | { readonly joined: false; readonly loginUrl: string | null }
+  | { readonly joined: true; readonly account: string; readonly host: string; readonly https: boolean; readonly keyExpires: boolean };
+
+export interface Tailnet {
+  state(): Promise<TailnetState>;
+  /** Starts signing the box in, which gives a link to open. Starting while it's under way changes nothing. */
+  join(): Promise<void>;
+  /** Signs the box out, as when the tailnet it joined isn't the owner's. */
+  leave(): Promise<void>;
+}
+
+export interface Mayfly {
+  ownerPairing(): Promise<{ readonly url: string; readonly expires: number } | { readonly problem: string }>;
+  ownerPaired(): Promise<boolean>;
+}
+
+export type Entry = { readonly token: string } | { readonly refused: "wrong" } | { readonly refused: "locked"; readonly retryIn: number };
+
+export interface SetupFlow {
+  /** Trades the setup code for the token every other request needs. A new token ends the one before. */
+  enter(code: string): Entry;
+  /** Whether a request comes from whoever last brought the code. */
+  allows(token: string | undefined): boolean;
+  step(): Promise<Step>;
+  /** The owner says whether the tailnet the box joined is theirs. If not, the box leaves it and joins again. */
+  confirm(yours: boolean): Promise<void>;
+}
+
+export function setupFlow(code: string, { tailnet, mayfly, now = Date.now }: { readonly tailnet: Tailnet; readonly mayfly: Mayfly; readonly now?: () => number }): SetupFlow {
+  const expected = hashOf(normal(code));
+  let token: string | undefined;
+  let wrong = 0;
+  let lockedUntil = 0;
+  let confirmed: string | undefined;
+  let pairing: { readonly url: string; readonly expires: number } | undefined;
+  return {
+    enter(tried) {
+      if (now() < lockedUntil) return { refused: "locked", retryIn: lockedUntil - now() };
+      if (!timingSafeEqual(hashOf(normal(tried)), expected)) {
+        wrong += 1;
+        if (wrong >= WRONG_CODES) {
+          wrong = 0;
+          lockedUntil = now() + LOCKED_MS;
+        }
+        return { refused: "wrong" };
+      }
+      wrong = 0;
+      token = randomBytes(32).toString("base64url");
+      return { token };
+    },
+    allows(tried) {
+      return token !== undefined && tried !== undefined && timingSafeEqual(hashOf(tried), hashOf(token));
+    },
+    async step() {
+      const net = await tailnet.state();
+      if (!net.joined) {
+        if (net.loginUrl === null) await tailnet.join();
+        return { step: "join", loginUrl: net.loginUrl };
+      }
+      if (confirmed !== net.account) return { step: "confirm", account: net.account };
+      if (!net.https) return { step: "https" };
+      if (await mayfly.ownerPaired()) return { step: "done", host: net.host };
+      if (pairing === undefined || pairing.expires - now() < FRESH_MS) {
+        const offered = await mayfly.ownerPairing();
+        if ("problem" in offered) return { step: "pair", url: null, keyExpires: net.keyExpires, problem: offered.problem };
+        pairing = offered;
+      }
+      return { step: "pair", url: pairing.url, keyExpires: net.keyExpires };
+    },
+    async confirm(yours) {
+      const net = await tailnet.state();
+      if (!net.joined) return;
+      if (yours) {
+        confirmed = net.account;
+        return;
+      }
+      confirmed = undefined;
+      pairing = undefined;
+      await tailnet.leave();
+    },
+  };
+}
+
+/** The code as the owner may type it: in lower case, with spaces or dashes. */
+function normal(code: string): string {
+  return code.toUpperCase().replaceAll(/[\s-]/g, "");
+}
+
+function hashOf(text: string): Buffer {
+  return createHash("sha256").update(text).digest();
+}

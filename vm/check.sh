@@ -136,7 +136,21 @@ step "Before setup, pond.local answers with the setup page"
 ipv4="$(getent ahostsv4 pond.local | awk 'NR == 1 { print $1 }')"
 [[ -n "$ipv4" ]] || die "pond.local didn't resolve"
 echo "pond.local is $ipv4"
-curl --fail --silent --show-error --max-time 5 http://pond.local/ | grep --only-matching '<p>.*</p>' || die "No setup page at http://pond.local/"
+curl --fail --silent --show-error --max-time 5 http://pond.local/ | grep --only-matching '<title>.*</title>' || die "No setup page at http://pond.local/"
+setup_code="$(said "setup code" | awk '{ print $3 }')"
+[[ -n "$setup_code" ]] || die "The Pond didn't say its setup code"
+status="$(curl --silent --output /dev/null --write-out '%{http_code}' --data '{"code":"AAAA-BBBB-CCCC-DDDD"}' http://pond.local/code)"
+[[ "$status" == 403 ]] || die "A wrong setup code got $status, not 403"
+token="$(curl --fail --silent --show-error --data "{\"code\":\"$setup_code\"}" http://pond.local/code | jq --raw-output .token)"
+echo "the setup code works once typed, and a wrong one doesn't"
+# The page joins the box to a tailnet as Tailscale's operator, from its sandbox, and passes on the link Tailscale gives.
+for _ in $(seq 60); do
+  login="$(curl --fail --silent --max-time 5 --header "authorization: Bearer $token" http://pond.local/step | jq --raw-output '.loginUrl // empty')"
+  [[ -n "$login" ]] && break
+  sleep 2
+done
+[[ "$login" == https://login.tailscale.com/* ]] || die "The setup page gave no link to sign in to Tailscale"
+echo "the setup page offers a link to sign in to Tailscale"
 ping -6 -c 2 -q ff02::1%lan >/dev/null || true
 ipv6="$(ip -6 neighbour show dev lan | awk '$1 ~ /^fe80:/ { print $1; exit }')%lan"
 [[ "$ipv6" != "%lan" ]] || die "The Pond has no IPv6 address on the home network"

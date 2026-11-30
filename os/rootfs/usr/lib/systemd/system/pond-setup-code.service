@@ -1,0 +1,11 @@
+[Unit]
+Description=Make the setup code and say where to set the Pond up
+ConditionPathExists=!/var/lib/pond/setup-done
+Before=pond-setup.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/node-24 /usr/lib/pond/setup-code.mts
+# On the screen of a VM, or a Pi with one.
+StandardOutput=journal+console
