@@ -83,7 +83,11 @@ timeout 30m qemu-system-x86_64 -machine q35,accel=kvm -cpu host -smp 4 -m 2048 -
   -serial file:install.log -fw_cfg name=opt/com.coreos/config,file=installer.ign \
   -drive if=none,id=installer,file=installer.qcow2,cache=unsafe -device virtio-blk-pci,drive=installer,bootindex=1 \
   -drive if=none,id=image,file=pond.oci.tar,format=raw,readonly=on -device virtio-blk-pci,drive=image,serial=image \
-  -drive if=none,id=pond,file="$DISK",cache=unsafe -device virtio-blk-pci,drive=pond,serial=pond
+  -drive if=none,id=pond,file="$DISK",cache=unsafe -device virtio-blk-pci,drive=pond,serial=pond &
+installing=$!
+# The VM coming up, then bootc's own steps, as they happen.
+follow install.log 'Reached target .*Multi-User|Starting .*pond-install|Installing|Initializing|Deploying|bootloader|Finalizing|complete|POND-INSTALLED|[Ee]rror' "$installing"
+wait "$installing" || true
 
 if ! grep --quiet --text POND-INSTALLED install.log; then
   tail --lines 40 install.log

@@ -109,7 +109,10 @@ qemu-system-x86_64 -machine pc,accel=kvm -cpu host -smp 2 -m 4096 -display none 
   -netdev tap,id=lan,ifname=pond,script=no,downscript=no -device e1000,netdev=lan &
 qemu=$!
 answered=false
-for _ in $(seq 200); do
+# Its console is its screen, so the serial port has only the kernel's word: what it's waiting for goes in CI's log instead.
+follow appliance.log 'Linux version|Kernel panic|[Ee]rror' "$qemu"
+for waited in $(seq 200); do
+  (( waited % 10 == 0 )) && echo "  waiting for pond.local to answer ($((waited * 3))s)"
   if curl --silent --max-time 3 http://pond.local/ | grep --quiet '<title>Set up your Pond</title>'; then
     answered=true
     break

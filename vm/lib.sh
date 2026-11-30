@@ -21,6 +21,16 @@ enter() {
     --volume "$VM:/vm:ro" --volume "$OUT:/out" localhost/pond-vm "/vm/$(basename "$0")" "$@"
 }
 
+# Says what a VM's console shows as it shows it, for the lines that match, so a long wait isn't a silent one in CI's log.
+# It stops when the VM does.
+follow() {
+  local log="$1" pattern="$2" vm="$3"
+  touch "$log"
+  tail --lines 0 --follow=name --retry --pid="$vm" "$log" 2>/dev/null \
+    | grep --line-buffered --text --extended-regexp "$pattern" \
+    | sed --unbuffered 's/\x1b\[[0-9;]*m//g; s/\r$//; s/^/  | /' &
+}
+
 die() {
   echo "$*" >&2
   exit 1

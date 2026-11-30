@@ -34,6 +34,8 @@ boot() {
     -smbios "type=11,value=io.systemd.credential.binary:systemd.unit-dropin.multi-user.target~pond-check=$(printf '[Unit]\nWants=pond-check.service\n' | base64 --wrap=0)" \
     -smbios "type=11,value=io.systemd.credential.binary:pond-check=$(base64 --wrap=0 /vm/pond-check.sh)" &
   qemu=$!
+  # The Pond coming up, as it does, while the check inside it hasn't yet a word to say.
+  follow console.log 'Reached target .*(Network is Online|Multi-User System)|Started .*(firewall|Network Manager|greenboot|Pond|Tailscale)|Reached target .*[Pp]ower|reboot: ' "$qemu"
 }
 
 # Presses the power button and waits for the Pond to shut down.
@@ -49,8 +51,9 @@ power_off() {
 
 # Waits for a line the check inside the Pond writes to its console.
 await() {
-  local line="POND-CHECK $1"
-  for _ in $(seq "${2:-300}"); do
+  local line="POND-CHECK $1" waited
+  for waited in $(seq "${2:-300}"); do
+    (( waited % 30 == 0 )) && echo "  waiting for the Pond to say \"$1\" (${waited}s)"
     if grep --quiet --text "POND-CHECK FAILED" console.log; then
       grep --text --before-context 30 "POND-CHECK FAILED" console.log
       die "The check inside the Pond failed"
