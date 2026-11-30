@@ -1,7 +1,7 @@
 <div align="center">
 
 <h1>
-<img src="assets/logo.svg" alt="" width="220"><br>
+<img src="assets/logo.svg" alt="" width="260"><br>
 Mayfly Pond
 </h1>
 
