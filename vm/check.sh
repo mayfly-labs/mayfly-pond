@@ -10,7 +10,6 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 inside || enter "$@"
 
 cd /out
-readonly LAN=192.168.77
 # The UDP ports a home box might answer on: DNS, DHCP, NTP, NetBIOS, SNMP, IPsec, SSDP, mDNS, LLMNR and Tailscale's own.
 readonly UDP_PORTS=53,67,68,123,137,161,500,1900,4500,5353,5355,41641
 qemu=""
@@ -19,26 +18,6 @@ mark=0
 trap '[[ -z "$qemu" ]] || kill "$qemu" 2>/dev/null || true' EXIT
 
 step() { printf '\n== %s\n' "$1"; }
-
-# The home network: a bridge the Pond plugs into, with this container as its router, its DHCP and DNS, and the phone.
-home_network() {
-  ip link add lan type bridge
-  ip address add "$LAN.1/24" dev lan
-  ip link set lan up
-  ip tuntap add dev pond mode tap
-  ip link set pond master lan
-  ip link set pond up
-  nft "add table ip nat; add chain ip nat postrouting { type nat hook postrouting priority srcnat; }; add rule ip nat postrouting ip saddr $LAN.0/24 oifname != lan masquerade"
-  dnsmasq --user=root --interface=lan --bind-interfaces --dhcp-range="$LAN.50,$LAN.99,1h" --dhcp-leasefile=/tmp/leases
-}
-
-# How a phone finds pond.local: multicast DNS, here through Avahi and the system's resolver.
-phone() {
-  printf '[server]\nallow-interfaces=lan\nuse-ipv6=no\nenable-dbus=no\n\n[publish]\ndisable-publishing=yes\n' >/etc/avahi/avahi-daemon.conf
-  mkdir -p /run/avahi-daemon
-  avahi-daemon --daemonize --no-drop-root --no-chroot
-  sed --in-place 's/^hosts:.*/hosts: files mdns4_minimal [NOTFOUND=return] dns/' /etc/nsswitch.conf
-}
 
 # Starts the Pond on a copy of its disk, so the disk stays as it was built. The check that runs inside it goes in as
 # systemd credentials, through the VM's firmware.

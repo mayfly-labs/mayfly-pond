@@ -1,11 +1,24 @@
 #!/usr/bin/env bash
 # Makes out/pond.qcow2, a disk the Pond boots from, without root: a throwaway Fedora CoreOS VM is handed the image on
-# one disk and runs `bootc install` onto another. Run it once the image is built: vm/disk.sh [image].
+# one disk and runs `bootc install` onto another. Run it once the image is built: vm/disk.sh [--appliance] [image].
+# With --appliance it makes out/appliance.qcow2, for VirtualBox and VMware, whose console is the screen.
 set -euo pipefail
 # shellcheck source=lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
+appliance=false
+if [[ "${1:-}" == --appliance ]]; then
+  appliance=true
+  shift
+fi
 readonly IMAGE="${1:-localhost/pond}"
+# Systemd writes to the last console, where the setup code shows: the screen of a VM someone looks at, or the serial port
+# CI reads its checks from. The kernel writes to both.
+if $appliance; then
+  readonly DISK=appliance.qcow2 CONSOLES="--karg console=ttyS0 --karg console=tty0"
+else
+  readonly DISK=pond.qcow2 CONSOLES="--karg console=ttyS0"
+fi
 # Where a Pond will look for its updates, which the install writes into the disk.
 readonly UPDATES="ghcr.io/mayfly-labs/pond:stable"
 readonly STREAM="https://builds.coreos.fedoraproject.org/streams/stable.json"
@@ -45,7 +58,7 @@ Type=oneshot
 StandardOutput=journal+console
 StandardError=journal+console
 ExecStart=/usr/bin/podman load --quiet --input /dev/disk/by-id/virtio-image
-ExecStart=/usr/bin/podman run --rm --privileged --pid=host --security-opt label=type:unconfined_t --volume /dev:/dev --volume /var/lib/containers:/var/lib/containers $IMAGE bootc install to-disk --generic-image --wipe --karg console=ttyS0 --target-imgref $UPDATES /dev/disk/by-id/virtio-pond
+ExecStart=/usr/bin/podman run --rm --privileged --pid=host --security-opt label=type:unconfined_t --volume /dev:/dev --volume /var/lib/containers:/var/lib/containers $IMAGE bootc install to-disk --generic-image --wipe $CONSOLES --target-imgref $UPDATES /dev/disk/by-id/virtio-pond
 ExecStart=/usr/bin/echo POND-INSTALLED
 ExecStopPost=/usr/bin/systemctl --no-block poweroff
 
@@ -57,22 +70,22 @@ EOF
 echo "Fetching Fedora CoreOS"
 base="$(coreos)"
 qemu-img create -q -f qcow2 -b "$base" -F qcow2 installer.qcow2 30G
-rm -f pond.qcow2
-qemu-img create -q -f qcow2 pond.qcow2 16G
+rm -f "$DISK"
+qemu-img create -q -f qcow2 "$DISK" 16G
 jq --null-input --arg unit "$(installer)" \
   '{ignition: {version: "3.4.0"}, systemd: {units: [{name: "pond-install.service", enabled: true, contents: $unit}]}}' >installer.ign
 
-echo "Installing the Pond onto out/pond.qcow2, which takes a few minutes: out/install.log has the VM's console"
+echo "Installing the Pond onto out/$DISK, which takes a few minutes: out/install.log has the VM's console"
 # Nothing here is worth keeping if the host stops halfway, so the disks skip the host's syncs, which makes this far quicker.
 timeout 30m qemu-system-x86_64 -machine q35,accel=kvm -cpu host -smp 4 -m 2048 -display none -no-reboot -nic none \
   -serial file:install.log -fw_cfg name=opt/com.coreos/config,file=installer.ign \
   -drive if=none,id=installer,file=installer.qcow2,cache=unsafe -device virtio-blk-pci,drive=installer,bootindex=1 \
   -drive if=none,id=image,file=pond.oci.tar,format=raw,readonly=on -device virtio-blk-pci,drive=image,serial=image \
-  -drive if=none,id=pond,file=pond.qcow2,cache=unsafe -device virtio-blk-pci,drive=pond,serial=pond
+  -drive if=none,id=pond,file="$DISK",cache=unsafe -device virtio-blk-pci,drive=pond,serial=pond
 
 if ! grep --quiet --text POND-INSTALLED install.log; then
   tail --lines 40 install.log
   die "The install failed: see out/install.log"
 fi
 rm installer.qcow2 installer.ign pond.oci.tar
-echo "out/pond.qcow2"
+echo "out/$DISK"

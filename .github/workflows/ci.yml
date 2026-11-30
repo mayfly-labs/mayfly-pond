@@ -96,7 +96,12 @@ jobs:
         run: vm/disk.sh
       - name: Boot it and prove the Pond does what the design says
         run: vm/check.sh
-      - name: Keep the consoles' logs
+      - name: Make the VirtualBox and VMware appliance, and boot it as VirtualBox would
+        run: |
+          rm -f out/pond.qcow2 out/check.qcow2
+          vm/disk.sh --appliance
+          vm/appliance.sh
+      - name: Keep the consoles' logs, and the appliance's screen
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -104,4 +109,13 @@ jobs:
           path: |
             out/install.log
             out/console.log
+            out/appliance.log
+            out/appliance-screen.ppm
           if-no-files-found: ignore
+      - name: Keep the appliance a week, to try in VirtualBox or VMware
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: appliance
+          path: out/pond.ova
+          retention-days: 7
+          compression-level: 0
