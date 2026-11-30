@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Proves the Pond's image meets the policies in policy/: the policies pass their own tests, the Containerfile follows
-# them, the image builds and passes bootc's lint, the image follows them too, and it lacks no important security update
-# Fedora has published. Run it with `pixi run check-image`.
+# them, the image builds and passes bootc's lint, the image follows them too, it lacks no important security update
+# Fedora has published, and its Podman is the one its Mayfly was tested on. Run it with `pixi run check-image`.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -33,3 +33,20 @@ conftest test --namespace image --policy "$ROOT/policy" "$work/facts.json"
 step "The image lacks no important security update"
 podman run --rm --entrypoint dnf "$IMAGE" --quiet check-upgrade --security --advisory-severities=critical,important
 echo "none pending"
+
+# Mayfly's CI says which Podman its integration tests ran on, at the commit its image was built from. A Pond ships no other.
+step "The image's Podman is the one its Mayfly was tested on"
+mayfly="$(grep --only-matching --extended-regexp 'ghcr\.io/jgalego/mayfly-pond@sha256:[0-9a-f]{64}' "$ROOT/os/Containerfile")"
+podman pull --quiet "$mayfly" >/dev/null
+label() { podman image inspect --format "{{index .Labels \"org.opencontainers.image.$1\"}}" "$mayfly"; }
+repository="$(label source)"
+revision="$(label revision)"
+tested="$(curl --fail --silent --show-error "${repository/github.com/raw.githubusercontent.com}/$revision/.github/workflows/ci.yml" |
+  sed --quiet --regexp-extended 's|.*quay\.io/podman/stable:v([0-9.]+)@sha256:.*|\1|p')"
+ours="$(podman run --rm --entrypoint rpm "$IMAGE" --query --queryformat '%{VERSION}' podman)"
+if ! grep --quiet --line-regexp --fixed-strings "$ours" <<<"$tested"; then
+  echo "The Pond has Podman $ours, and Mayfly at $revision was tested on: ${tested:-no Podman this check can read}."
+  echo "Move Mayfly's tests to Podman $ours, then pin here the Mayfly image its CI publishes."
+  exit 1
+fi
+echo "Podman $ours"

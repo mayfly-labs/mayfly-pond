@@ -45,7 +45,7 @@ flowchart LR
 | An owner role and a recovery code for paired devices | Updates: channel, signature policy, health checks, rollback |
 | Publishes the shell as a signed image this repo pins by digest | The Pi disk image, `pond-flash`, backups, CI, docs |
 
-The shell ships inside the OS image, copied from Mayfly's published image at a pinned digest, the way the extension ships today. So a box has one version: the OS, Mayfly and the images Mayfly pins update and roll back together.
+The shell ships inside the OS image, copied from Mayfly's published image at a pinned digest, the way the extension ships today. So a box has one version: the OS, Mayfly and the images Mayfly pins update and roll back together. The image proof fails unless the Pond's Podman is the one that Mayfly was tested on, as Mayfly's CI says at the commit its image was built from. When Fedora moves Podman, Mayfly's tests move first, then its pin here.
 
 None of this changes the app contract. It does need these changes in the mayfly repo, each proposed there on its own:
 

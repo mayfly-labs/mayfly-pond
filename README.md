@@ -62,6 +62,7 @@ The image is safe only if it does what the design says and nothing else. So the 
 | Image, always: SELinux enforcing, and the firewall's default zone `pond`, which lets in `dhcpv6-client` alone | the same |
 | In a VM: the health check passes, and a pod is back after a reboot. Before setup, `pond.local` serves the setup page and only TCP 80 answers. Once setup is done nothing answers and `pond.local` no longer resolves, at once and after a reboot | [`vm/check.sh`](vm/check.sh), which scans every TCP port and the usual UDP ports from the Pond's network, over IPv4 and IPv6 |
 | No important or critical security update is pending | `dnf check-upgrade --security`, in the image, and each night in the published one |
+| The Pond's Podman is the one its Mayfly was tested on | `check-image` reads it from Mayfly's CI, at the commit the pinned Mayfly image was built from |
 | The policies do what they say | `opa test`: 48 tests |
 | Shell scripts, TypeScript, commit messages | shellcheck, `tsc` with `strict`, Conventional Commits, no assistant trailers |
 
