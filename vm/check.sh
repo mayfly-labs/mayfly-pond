@@ -87,9 +87,11 @@ await() {
 # What the check inside the Pond said since it last started, for the lines that begin this way.
 said() { tail --lines "+$((mark + 1))" console.log | grep --text --only-matching "POND-CHECK $1.*" | sed 's/^POND-CHECK //; s/\r$//' | sort --unique || true; }
 
-# The ports of one kind that answer at an address, on one line: "80" or "".
+# The ports of one kind that answer at an address, on one line: "80" or "". UDP ports that stay silent show as
+# "open|filtered", and don't count.
 open_ports() {
-  nmap -n -Pn "$@" -oG - | grep --only-matching --extended-regexp '[0-9]+/open/' | cut --delimiter=/ --fields=1 | sort --numeric-sort | paste --serial --delimiters=' '
+  nmap -n -Pn "$@" -oG - | { grep --only-matching --extended-regexp '[0-9]+/open/' || true; } | cut --delimiter=/ --fields=1 \
+    | sort --numeric-sort | paste --serial --delimiters=' '
 }
 
 # Looks at the Pond from the home network: every TCP port, and the UDP ports above, over IPv4 and IPv6.
@@ -139,7 +141,9 @@ ipv6="$(ip -6 neighbour show dev lan | awk '$1 ~ /^fe80:/ { print $1; exit }')%l
 
 step "Before setup, nothing else on the Pond can be reached"
 said "listens"
-reachable "80" "5353"
+# mDNS answers only on its multicast address (firewalld's mdns service), so a unicast probe to 5353 gets no answer.
+# pond.local resolving above is what shows mDNS works.
+reachable "80" ""
 
 step "Once setup is done, nothing on the Pond can be reached"
 power_off
