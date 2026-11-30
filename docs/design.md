@@ -26,7 +26,7 @@ flowchart LR
 
 | Layer | Proposed | Verdict |
 |---|---|---|
-| OS | Fedora bootc | **Yes, on Fedora 45.** Fedora 44 and 45 both boot the Pi 5. 45 ships Podman 6, so the pond shell lands once Mayfly passes its integration tests there. Fedora 44, with Podman 5.8, is the fallback |
+| OS | Fedora bootc | **Yes, on Fedora 45.** Fedora 44 and 45 both boot the Pi 5. 45 ships Podman 6, and Mayfly's integration tests pass on it. Fedora 44, with Podman 5.8, was the fallback |
 | Pi boot | — | **Ours to build.** bootc neither installs nor updates the Pi's firmware, U-Boot and device trees. We build the Pi disk image ourselves, as Fedora IoT does, and keep that partition current |
 | Rollback | Automatic, on failed health checks | **Yes, with greenboot.** It rolls back after 3 failed boots, but it counts boots only in GRUB. Fedora's Pi chain is firmware → U-Boot → GRUB, to confirm on hardware |
 | Containers | Rootless Podman under one user | **Yes.** `mayfly`, with lingering, so its pods run with nobody logged in |
@@ -49,7 +49,7 @@ The shell ships inside the OS image, copied from Mayfly's published image at a p
 
 None of this changes the app contract. It does need these changes in the mayfly repo, each proposed there on its own:
 
-1. **Podman 6.** The integration tests pass on Podman 6, which Fedora 45 ships. If that takes long, the Pond falls back to Fedora 44, which has Podman 5.8.
+1. **Podman 6.** Done: Mayfly's CI runs its integration tests on Podman 6.2.1, rootless on Fedora 45, and publishes only once they pass.
 2. **Share the controller.** `controller.ts`, `phone-server.ts`, the phone page and the settings views move out of `src/shells/podman-desktop` to a place both shells use. The controller and the phone server import nothing from Podman Desktop today, so the extension shouldn't change.
 3. **`src/shells/pond`.** Its composition root: keys and the mail account in files only `mayfly` can read, settings in a JSON file, phone access always on, apps started at boot through the existing autostart path.
 4. **An owner role and a recovery code.** Today a paired phone can make apps but not change settings, by design. A Pond's owner has no other screen, so a paired device needs a role, owner or phone, and the owner needs a way back in when every owner device is gone. This touches the engine's pairing and its state.
@@ -239,7 +239,7 @@ Checked on 2026-11-30.
 | grype can check the image for known vulnerabilities | no | It has no Fedora data: it matched none of the image's packages. `dnf check-upgrade --security` asks Fedora instead |
 | Tailscale's operator can run Serve without root, and Tailscale works with SELinux enforcing | verified | Tailscale's docs. Only Tailscale SSH has trouble with SELinux |
 | Tailscale keys expire after 180 days by default, and `tailscale status --json` reports the date | verified | Tailscale's docs, and `KeyExpiry` in its source |
-| Mayfly works on Podman 6 | assumed | Its tests run on 5.8 |
+| Mayfly works on Podman 6 | verified | Mayfly's CI runs its integration tests on Podman 6.2.1, rootless on Fedora 45: 50 of 50 pass |
 | Fedora rebuilds `fedora-bootc:45` every day | verified | Quay's history of the tag: a new digest each day at about 11:30 UTC |
 | Phones open `pond.local` | assumed | Android's docs say it does since late 2021, not over a VPN. Untested with Tailscale. Nothing from Apple says Safari does. Test both |
 | A passkey works on the box's tailnet name | verified, on paper | `ts.net` is on the Public Suffix List. Untested in a browser |
@@ -273,6 +273,6 @@ Made on 2026-11-30.
 1. ~~This design, reviewed.~~ Done.
 2. An image for x86_64 and aarch64: Fedora bootc 45, Tailscale, Avahi, firewalld, no SSH server, the `mayfly` user and Mayfly's pond shell, copied from its published image at a pinned digest. Done, and held to [`policy/`](../policy) for both. Booting it in QEMU on x86_64, in [`vm/`](../vm), passes in CI.
 3. CI building both architectures natively, on `ubuntu-24.04` and `ubuntu-24.04-arm`, and booting the x86_64 image. Done.
-4. The mayfly repo's changes. Done, unpublished: the shared controller, owner's devices and the recovery code, the owner page, and the pond shell. Still to do: the Pond's wording and settings on the page, publishing the shell as a signed image, Podman 6, a version on the state, and restoring onto a new box.
+4. The mayfly repo's changes. Done, and published as the signed image this repo pins: the shared controller, owner's devices and the recovery code, the owner page, the pond shell, and its tests on Podman 6. Still to do: the Pond's wording and settings on the page, a version on the state, and restoring onto a new box.
 5. The setup page's real flow: written, and checked by CI's VM up to the link Tailscale gives. Then updates at 3 a.m. with their health checks, signing, and backups.
 6. The VM appliance, and then, on a Pi, the Pi disk image.
