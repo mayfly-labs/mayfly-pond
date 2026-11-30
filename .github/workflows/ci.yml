@@ -149,9 +149,11 @@ jobs:
           echo "$TOKEN" | podman login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
           podman push --quiet localhost/pond "docker://ghcr.io/mayfly-labs/pond:ci-$GITHUB_SHA-$ARCH"
 
+  # On a run that publishes, it boots the very image the proof kept, which the publish job signs: what ships is what was
+  # checked. Elsewhere nothing is kept, so it builds its own.
   vm:
     name: The Pond in a VM
-    needs: base
+    needs: [base, image]
     if: needs.base.outputs.build == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -170,7 +172,11 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+      - name: Fetch the image the proof kept
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule')
+        run: podman tag "$(podman pull --quiet "docker://ghcr.io/mayfly-labs/pond:ci-$GITHUB_SHA-x86_64")" localhost/pond
       - name: Build the image
+        if: ${{ !(github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule')) }}
         env:
           POND_BASE: ${{ needs.base.outputs.base }}
         run: podman build --from "$POND_BASE" --build-arg REVISION="$GITHUB_SHA" --tag localhost/pond os
@@ -191,7 +197,7 @@ jobs:
   # Beside the VM check: its own disk, whose console is the screen, from the same image.
   appliance:
     name: The appliance as VirtualBox runs it
-    needs: base
+    needs: [base, image]
     if: needs.base.outputs.build == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -209,7 +215,15 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+      - name: Fetch the image the proof kept
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule')
+        run: |
+          podman tag "$(podman pull --quiet "docker://ghcr.io/mayfly-labs/pond:ci-$GITHUB_SHA-x86_64")" localhost/pond
+          # The image the appliance is made from, by its digest, for a release to know it by.
+          mkdir -p out
+          echo "sha256:$(skopeo inspect --raw "docker://ghcr.io/mayfly-labs/pond:ci-$GITHUB_SHA-x86_64" | sha256sum | cut --delimiter ' ' --fields 1)" >out/pond.ova.image
       - name: Build the image
+        if: ${{ !(github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule')) }}
         env:
           POND_BASE: ${{ needs.base.outputs.base }}
         run: podman build --from "$POND_BASE" --build-arg REVISION="$GITHUB_SHA" --tag localhost/pond os
@@ -227,15 +241,23 @@ jobs:
             out/appliance.log
             out/appliance-screen.ppm
           if-no-files-found: ignore
-      # Every run makes and boots it. It's kept only when asked for, as it's large. A release attaches its own, for people.
-      - name: Keep the appliance a week, to try in VirtualBox or VMware
-        if: inputs.appliance
+      # Every run makes and boots it. It's kept from a run that publishes, for a release of its image to attach, and when
+      # asked for, to try. With the image it was made from, which a release checks before it attaches it.
+      - name: Keep the appliance a week
+        if: inputs.appliance || (github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: appliance
           path: out/pond.ova
           retention-days: 7
           compression-level: 0
+      - name: Keep what image it was made from
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: appliance-image
+          path: out/pond.ova.image
+          retention-days: 7
 
   publish:
     name: Publish the image, signed

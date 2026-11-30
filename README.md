@@ -67,7 +67,7 @@ Every push to `main` that passes CI publishes its image, signed, as `ghcr.io/may
 git tag v0.1.0 <commit> && git push origin v0.1.0
 ```
 
-The [release workflow](.github/workflows/release.yml) checks the commit's image carries the owner's signature, makes the appliance from it and boots it, then ships that same image as `0.1.0` and as `stable`, which every Pond updates from, and attaches `pond.ova` to the release.
+The [release workflow](.github/workflows/release.yml) checks the commit's image carries the owner's signature, then ships that same image as `0.1.0` and as `stable`, which every Pond updates from, and attaches `pond.ova` to the release: the appliance CI made and booted from that very image, or one it makes and boots itself when CI no longer has it.
 
 ## What is checked
 

@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   release:
-    name: Make the appliance from the published image, then release both
+    name: Release the published image, with the appliance made from it
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     concurrency: release
@@ -21,8 +21,11 @@ jobs:
       packages: write
       id-token: write
       attestations: write
+      # To fetch the appliance CI kept.
+      actions: read
     env:
       IMAGE: ghcr.io/mayfly-labs/pond
+      GH_REPO: ${{ github.repository }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -49,23 +52,47 @@ jobs:
             --insecure-ignore-tlog=true "$IMAGE@$digest" >/dev/null
           echo "DIGEST=$digest" >>"$GITHUB_ENV"
           echo "$IMAGE@$digest, signed with the owner's key"
+      # CI keeps the appliance it made and booted from the very image it published, a week. A night's build can give the
+      # commit a newer image since, and an older commit's is gone, so the release makes its own when none is from this one.
+      - name: Find the appliance CI made from this image
+        id: ci
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          amd64="$(jq --raw-output '.manifests[] | select(.platform.architecture == "amd64") | .digest' "$RUNNER_TEMP/manifest")"
+          for run in $(gh run list --workflow ci.yml --commit "$GITHUB_SHA" --status success --json databaseId --jq '.[].databaseId'); do
+            rm -rf "$RUNNER_TEMP/ci" && mkdir "$RUNNER_TEMP/ci"
+            gh run download "$run" --name appliance-image --dir "$RUNNER_TEMP/ci" 2>/dev/null || continue
+            [[ "$(cat "$RUNNER_TEMP/ci/pond.ova.image")" == "$amd64" ]] || continue
+            gh run download "$run" --name appliance --dir out
+            echo "found=true" >>"$GITHUB_OUTPUT"
+            echo "The appliance CI run $run made and booted from $amd64"
+            exit 0
+          done
+          echo "found=false" >>"$GITHUB_OUTPUT"
+          echo "CI kept no appliance made from $amd64, so the release makes one"
       # The installer's disk, the Pond's and Fedora CoreOS take about 15 GB between them.
       - name: Make room for the disks
+        if: steps.ci.outputs.found != 'true'
         run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
       - name: Let the runner's user use KVM
+        if: steps.ci.outputs.found != 'true'
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Fetch the image for x86_64
+        if: steps.ci.outputs.found != 'true'
         run: podman tag "$(podman pull --quiet --arch amd64 "$IMAGE@$DIGEST")" localhost/pond
       - name: Make the appliance from it, and boot it as VirtualBox would
+        if: steps.ci.outputs.found != 'true'
         run: |
           vm/disk.sh --appliance
           vm/appliance.sh
-          (cd out && sha256sum pond.ova >pond.ova.sha256)
+      - name: Sum the appliance
+        run: (cd out && sha256sum pond.ova >pond.ova.sha256)
       - name: Keep the appliance's console's logs, and what its screen showed
-        if: always()
+        if: always() && steps.ci.outputs.found != 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: appliance-consoles
