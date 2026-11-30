@@ -65,6 +65,8 @@ function render(step) {
   }
   if (step.step === "done") {
     element("host").textContent = step.host;
+    element("page").hidden = step.page === null;
+    if (step.page !== null) element("page").href = step.page;
     clearInterval(polling);
     sessionStorage.removeItem(TOKEN);
   }

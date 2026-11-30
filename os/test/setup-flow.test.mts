@@ -21,7 +21,7 @@ function setUp(net: TailnetState = { joined: false, loginUrl: null }, mayfly: Pa
   };
   const flow = setupFlow(CODE, {
     tailnet: { state: async () => tailnet.state, join: tailnet.join, leave: tailnet.leave },
-    mayfly: { ownerPairing: async () => ({ url: "https://pond.tail1a2b.ts.net:38099/owner/#pair=code", expires: clock + 300_000 }), ownerPaired: async () => false, ...mayfly },
+    mayfly: { ownerPairing: async () => ({ url: "https://pond.tail1a2b.ts.net:38099/#pair=code", expires: clock + 300_000 }), ownerPaired: async () => false, ...mayfly },
     now: () => clock,
   });
   return { flow, calls, tailnet, tick: (ms: number) => void (clock += ms) };
@@ -80,12 +80,12 @@ describe("setup's steps", () => {
     assert.deepEqual(await flow.step(), { step: "https" });
     tailnet.state = { ...JOINED, keyExpires: true };
 
-    assert.deepEqual(await flow.step(), { step: "pair", url: "https://pond.tail1a2b.ts.net:38099/owner/#pair=code", keyExpires: true });
+    assert.deepEqual(await flow.step(), { step: "pair", url: "https://pond.tail1a2b.ts.net:38099/#pair=code", keyExpires: true });
   });
 
   it("swaps a pairing link about to expire for a new one, and keeps one that's fresh", async () => {
     let offered = 0;
-    const { flow, tick } = setUp(JOINED, { ownerPairing: async () => ({ url: `https://pond/owner/#pair=${++offered}`, expires: 300_000 }) });
+    const { flow, tick } = setUp(JOINED, { ownerPairing: async () => ({ url: `https://pond/#pair=${++offered}`, expires: 300_000 }) });
     await flow.confirm(true);
 
     await flow.step();
@@ -94,7 +94,7 @@ describe("setup's steps", () => {
     tick(60_000);
     const step = await flow.step();
 
-    assert.deepEqual(step, { step: "pair", url: "https://pond/owner/#pair=2", keyExpires: false });
+    assert.deepEqual(step, { step: "pair", url: "https://pond/#pair=2", keyExpires: false });
   });
 
   it("says what stands in the way when Mayfly can't give a link yet", async () => {
@@ -104,11 +104,21 @@ describe("setup's steps", () => {
     assert.deepEqual(await flow.step(), { step: "pair", url: null, keyExpires: false, problem: "Mayfly is starting so wait a moment" });
   });
 
-  it("is done once a device of the owner's has paired", async () => {
+  it("is done once a device of the owner's has paired, and links to Mayfly's page without the spent code", async () => {
+    let paired = false;
+    const { flow } = setUp(JOINED, { ownerPaired: async () => paired });
+    await flow.confirm(true);
+    await flow.step();
+    paired = true;
+
+    assert.deepEqual(await flow.step(), { step: "done", host: "pond.tail1a2b.ts.net", page: "https://pond.tail1a2b.ts.net:38099/" });
+  });
+
+  it("is done without a link when setup started again after the owner paired, as it never showed one", async () => {
     const { flow } = setUp(JOINED, { ownerPaired: async () => true });
     await flow.confirm(true);
 
-    assert.deepEqual(await flow.step(), { step: "done", host: "pond.tail1a2b.ts.net" });
+    assert.deepEqual(await flow.step(), { step: "done", host: "pond.tail1a2b.ts.net", page: null });
   });
 
   it("asks again when the box finds itself on another tailnet", async () => {

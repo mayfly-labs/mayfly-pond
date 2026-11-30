@@ -13,7 +13,8 @@ export type Step =
   | { readonly step: "confirm"; readonly account: string }
   | { readonly step: "https" }
   | { readonly step: "pair"; readonly url: string | null; readonly keyExpires: boolean; readonly problem?: string }
-  | { readonly step: "done"; readonly host: string };
+  /** Mayfly's page, from the link that paired the owner's device, or null when setup started again after that and never showed one. */
+  | { readonly step: "done"; readonly host: string; readonly page: string | null };
 
 /** What Tailscale says of the box: not on a tailnet yet, with the link that signs it in once there is one, or on one. */
 export type TailnetState =
@@ -78,7 +79,7 @@ export function setupFlow(code: string, { tailnet, mayfly, now = Date.now }: { r
       }
       if (confirmed !== net.account) return { step: "confirm", account: net.account };
       if (!net.https) return { step: "https" };
-      if (await mayfly.ownerPaired()) return { step: "done", host: net.host };
+      if (await mayfly.ownerPaired()) return { step: "done", host: net.host, page: pageOf(pairing) };
       if (pairing === undefined || pairing.expires - now() < FRESH_MS) {
         const offered = await mayfly.ownerPairing();
         if ("problem" in offered) return { step: "pair", url: null, keyExpires: net.keyExpires, problem: offered.problem };
@@ -98,6 +99,15 @@ export function setupFlow(code: string, { tailnet, mayfly, now = Date.now }: { r
       await tailnet.leave();
     },
   };
+}
+
+/** Mayfly's page: the pairing link without its code, which worked once and is spent. */
+function pageOf(pairing: { readonly url: string } | undefined): string | null {
+  if (pairing === undefined) return null;
+  const page = new URL(pairing.url);
+  page.hash = "";
+  page.search = "";
+  return page.href;
 }
 
 /** The code as the owner may type it: in lower case, with spaces or dashes. */
