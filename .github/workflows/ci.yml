@@ -197,6 +197,9 @@ jobs:
           PASSPHRASE: ${{ secrets.POND_SIGNING_PASSPHRASE }}
         run: |
           [[ -n "$KEY" && -n "$PASSPHRASE" ]] || { echo "Set POND_SIGNING_KEY and POND_SIGNING_PASSPHRASE in the repository's secrets"; exit 1; }
+          # In the file cosign reads too, for the check below, while the package is private.
+          mkdir -p "$HOME/.docker"
+          export REGISTRY_AUTH_FILE="$HOME/.docker/config.json"
           echo "$TOKEN" | podman login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
           # Signatures go beside the image, as the box looks for them: the image's own setting for its registry.
           mkdir -p "$HOME/.config/containers/registries.d"
