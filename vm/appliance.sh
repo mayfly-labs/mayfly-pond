@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Makes out/pond.ova from out/appliance.qcow2, for VirtualBox and VMware to import, then boots its disk on the hardware
 # VirtualBox gives a guest: a PIIX chipset, BIOS, a SATA disk and an Intel network card, on a home network of its own.
-# It passes once pond.local answers with the setup page, and keeps the VM's screen, with the setup code on it, in
-# out/appliance-screen.ppm. Run it after vm/disk.sh --appliance.
+# It passes once pond.local answers with the setup page and the QR code on the VM's screen opens it with a code that works,
+# and keeps the screen in out/appliance-screen.ppm. Run it after vm/disk.sh --appliance.
 set -euo pipefail
 # shellcheck source=lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
@@ -126,4 +126,10 @@ echo "screendump appliance-screen.ppm" | nc --send-only --unixsock /tmp/monitor
 sleep 2
 [[ -s appliance-screen.ppm ]] || die "QEMU didn't save the screen"
 echo "out/appliance-screen.ppm has what the screen shows"
+# What a phone's camera reads off the screen: the setup page's address, with a code the page takes.
+seen="$(zbarimg --quiet --raw appliance-screen.ppm)" || die "zbarimg found no QR code on the screen: see out/appliance-screen.ppm"
+[[ "$seen" =~ ^http://pond\.local/#([0-9A-HJKMNP-TV-Z]{4}(-[0-9A-HJKMNP-TV-Z]{4}){3})$ ]] || die "The screen's QR code says $seen, not where to set the Pond up"
+curl --fail --silent --show-error --data "{\"code\":\"${BASH_REMATCH[1]}\"}" http://pond.local/code | jq --exit-status .token >/dev/null \
+  || die "The setup page didn't take the code from the screen's QR code"
+echo "the QR code on the screen opens the setup page with a code it takes"
 rm -rf ova

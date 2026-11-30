@@ -181,7 +181,7 @@ A lost owner's phone can do what the owner can until it's forgotten from another
 
 The appliance is the Pi's image for x86_64, as a VMDK disk in an OVA that VirtualBox and VMware import. Nothing else changes: updates, rollback, the firewall and the policies are the same image's.
 
-- **The setup code** shows on the VM's console, which a VM has and a Pi hasn't, in place of `pond-flash`.
+- **The setup code** shows on the VM's console, which a VM has and a Pi hasn't, in place of `pond-flash`: the setup page's address with the code in it, as a QR code for the phone's camera and as a link to type. Fedora's `qrencode` draws it in half blocks, 33 columns wide.
 - **Networking** must be a bridged adapter, so phones on the home network see `pond.local`. The default NAT hides the VM from them.
 - **Testing:** neither runs in GitHub's CI. QEMU boots the appliance there with the hardware they give a guest, a SATA disk and an Intel network card, and the owner tries the real thing once.
 
@@ -253,7 +253,7 @@ Checked on 2026-11-30.
 | A unit's failing condition keeps systemd from starting what it requires | no | Avahi came back after setup, required by the setup page that didn't start. Avahi has the condition too |
 | The health check passes on a slow box's first boot | no | VirtualBox on Hyper-V booted about six times slower than CI, and the appliance restarted until a boot passed: greenboot reboots a new box on a failed check too, three times. The check now gives Tailscale and Mayfly five minutes each, not a glance and a minute |
 | The tab's page works as the owner page in a browser, on a phone's screen too | no | As an iPhone, 390 pixels wide, Share's popover opened past the screen's left edge, out of reach, and an app's actions took a third of the screen. The owner found it on a real phone. They now fit, as headless Chromium shows at 390 pixels with touch and at 1280, fed a Pond's state by a stand-in for Mayfly |
-| A VM's screen shows the setup code | assumed | The code goes to the console with the journal. CI reads it from inside. VirtualBox's and VMware's screens are for the owner to see once |
+| A VM's screen shows the setup code | verified, in QEMU | CI's appliance check reads the QR code off a picture of the screen with `zbarimg`, and the setup page takes the code in it. The owner saw the link on VirtualBox's screen. The QR code on a real screen, read by a real phone, is still to try |
 | The setup page, as mayfly in its sandbox, joins the box to a tailnet | verified, up to signing in | CI's VM sets the Pond up from outside: a wrong code refused, the right one taken, and the link Tailscale gives to sign in |
 | The pond shell runs as an ordinary user, with its state, keys and mail account in files only it can read | verified | Run on Podman 5.8 with a stand-in for Tailscale: health, an owner's pairing link, pairing, and the owner page's Settings |
 

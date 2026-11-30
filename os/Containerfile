@@ -8,7 +8,7 @@ FROM quay.io/fedora/fedora-bootc:45@sha256:9c71e5850c7cc5f2c249c48809294b96dff2a
 # Only what they need comes with them, so no npm. Their versions are the day's Fedora, not pinned: its mirrors keep
 # only the latest of each.
 # hadolint ignore=DL3041
-RUN dnf --assumeyes --setopt=install_weak_deps=False install firewalld greenboot nodejs24 tailscale \
+RUN dnf --assumeyes --setopt=install_weak_deps=False install firewalld greenboot nodejs24 qrencode tailscale \
     && dnf --assumeyes remove openssh-server \
     && dnf clean all \
     && rm --recursive --force /run/dnf /var/cache/ldconfig /var/cache/libdnf5 /var/cache/tailscale /var/lib/dnf /var/lib/tailscale /var/log/dnf5.log
