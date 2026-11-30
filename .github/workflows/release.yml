@@ -1,0 +1,93 @@
+name: Release
+
+# A release is a version tag, vX.Y.Z, on a commit of main's that CI has tested, signed and published. It ships that very
+# image, by its digest, under the version and as stable, which every Pond updates from, so the owner's signature still
+# matches. And it attaches the appliance made from it, once the appliance has booted as VirtualBox would run it.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: Make the appliance from the published image, then release both
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    concurrency: release
+    permissions:
+      contents: write
+      packages: write
+      id-token: write
+      attestations: write
+    env:
+      IMAGE: ghcr.io/mayfly-labs/pond
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: prefix-dev/setup-pixi@9936258fee697aff89b3fed6ca1f80a382ef694e # v0.11.3
+        with:
+          locked: true
+          cache: true
+      - uses: ./.github/actions/setup-podman
+      - name: Check the tag names a version, on a commit of main's
+        run: |
+          [[ "$GITHUB_REF_NAME" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)$ ]] || { echo "Tag a version as vX.Y.Z, not $GITHUB_REF_NAME"; exit 1; }
+          echo "VERSION=${BASH_REMATCH[1]}" >>"$GITHUB_ENV"
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "$GITHUB_SHA isn't on main: tag a commit of main's"; exit 1; }
+      # The commit's tag moves when a night's build gives it a newer image, so the release holds on to one digest from here.
+      - name: Find the image main's CI published for this commit, and check the owner's key signed it
+        run: |
+          skopeo inspect --raw "docker://$IMAGE:$GITHUB_SHA" >"$RUNNER_TEMP/manifest" \
+            || { echo "$IMAGE:$GITHUB_SHA isn't published: tag a commit of main's once its CI has passed"; exit 1; }
+          digest="sha256:$(sha256sum "$RUNNER_TEMP/manifest" | cut --delimiter ' ' --fields 1)"
+          pixi exec --spec cosign cosign verify --key os/rootfs/etc/pki/containers/pond.pub --insecure-ignore-tlog=true "$IMAGE@$digest" >/dev/null
+          echo "DIGEST=$digest" >>"$GITHUB_ENV"
+          echo "$IMAGE@$digest, signed with the owner's key"
+      # The installer's disk, the Pond's and Fedora CoreOS take about 15 GB between them.
+      - name: Make room for the disks
+        run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
+      - name: Let the runner's user use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Fetch the image for x86_64
+        run: podman tag "$(podman pull --quiet --arch amd64 "$IMAGE@$DIGEST")" localhost/pond
+      - name: Make the appliance from it, and boot it as VirtualBox would
+        run: |
+          vm/disk.sh --appliance
+          vm/appliance.sh
+          (cd out && sha256sum pond.ova >pond.ova.sha256)
+      - name: Keep the appliance's console's logs, and what its screen showed
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: appliance-consoles
+          path: |
+            out/install.log
+            out/appliance.log
+            out/appliance-screen.ppm
+          if-no-files-found: ignore
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: out/pond.ova
+      # The same digest under new names: the owner's signature, kept by digest, holds for each.
+      - name: Ship the image as the version, and as stable for every Pond
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          for tag in "$VERSION" stable; do
+            skopeo copy --quiet --all --preserve-digests --dest-creds "$GITHUB_ACTOR:$TOKEN" "docker://$IMAGE@$DIGEST" "docker://$IMAGE:$tag"
+          done
+          pixi exec --spec cosign cosign verify --key os/rootfs/etc/pki/containers/pond.pub --insecure-ignore-tlog=true "$IMAGE:stable" >/dev/null
+          echo "$IMAGE:$VERSION and :stable are $DIGEST"
+      - name: Publish the release, with the appliance
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          envsubst '$VERSION $DIGEST $GITHUB_REF_NAME' <.github/release-notes.md >"$RUNNER_TEMP/notes.md"
+          gh release create "$GITHUB_REF_NAME" out/pond.ova out/pond.ova.sha256 --verify-tag --title "Pond $VERSION" \
+            --notes-file "$RUNNER_TEMP/notes.md" --generate-notes
