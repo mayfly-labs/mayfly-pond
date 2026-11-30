@@ -89,6 +89,7 @@ elif [[ ! -e "$STATE/open" ]]; then
   say "pod back after the reboot"
   # What a VM shows on its screen, for vm/check.sh to set the Pond up with from outside.
   say "setup code $(cat /var/lib/pond/setup-code)"
+  grep --quiet --fixed-strings "http://pond.local/#$(cat /var/lib/pond/setup-code)" /etc/issue.d/pond.issue || failed "The screen doesn't show where to set the Pond up"
   listeners
   touch "$STATE/open"
   say "ready before setup"

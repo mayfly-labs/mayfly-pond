@@ -38,7 +38,7 @@ ExecStartPre=+/usr/bin/firewall-cmd --quiet --add-service=http --add-service=mdn
 ExecStart=/usr/bin/node-24 /usr/lib/pond/setup.mts
 ExecStopPost=+/usr/bin/firewall-cmd --quiet --remove-service=http --remove-service=mdns
 # The page ends itself with 0 only when a device of the owner's has paired, and only then is setup done.
-ExecStopPost=+/usr/bin/sh -c 'if [ "$EXIT_CODE" = exited ] && [ "$EXIT_STATUS" = 0 ]; then touch /var/lib/pond/setup-done; fi'
+ExecStopPost=+/usr/bin/sh -c 'if [ "$EXIT_CODE" = exited ] && [ "$EXIT_STATUS" = 0 ]; then touch /var/lib/pond/setup-done && rm -f /etc/issue.d/pond.issue; fi'
 Restart=on-failure
 RestartSec=2
 
