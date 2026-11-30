@@ -11,3 +11,14 @@ opa = "==1.23.0"
 
 [tasks]
 check-image = "os/check.sh"
+
+# Draws the welcome a login shell shows on a Pond, from Mayfly's logo: `pixi run welcome ../mayfly/assets/logo.png`.
+[feature.art.dependencies]
+python = "3.13.*"
+pillow = "12.*"
+
+[feature.art.tasks]
+welcome = "python os/welcome.py"
+
+[environments]
+art = ["art"]
