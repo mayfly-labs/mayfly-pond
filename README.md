@@ -66,3 +66,9 @@ The image is safe only if it does what the design says and nothing else. So the 
 | Shell scripts, TypeScript, commit messages | shellcheck, `tsc` with `strict`, Conventional Commits, no assistant trailers |
 
 Not yet: nothing has booted on a Pi, and the aarch64 image is built and held to policy but has never booted. The build isn't reproducible, since its packages are the day's Fedora. Nothing is signed or published.
+
+## License
+
+Copyright © 2026 João Galego.
+
+The Pond is licensed under the [GNU Affero General Public License v3.0 only](LICENSE), as Mayfly is.
