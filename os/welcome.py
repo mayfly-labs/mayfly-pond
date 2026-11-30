@@ -55,7 +55,8 @@ NAME = """
 #......###..#...#..####
 """.strip("\n").split("\n")
 DUSK = [(0xFF, 0xE7, 0xA8), (0xFF, 0x9A, 0x52), (0xE2, 0x47, 0x5E)]
-TAGLINE = ["Because every little app", "needs a home."]
+# The tagline, as in the README: "pond" is there, faint and struck through, and "home" after it.
+TAGLINE = ["Because every little app", f"needs a {ESC}[2;9mpond{RESET} home."]
 
 
 def change(svg, pattern, replacement, times=1):
