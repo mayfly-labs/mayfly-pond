@@ -45,6 +45,12 @@ repos:
         entry: npm run -s typecheck
         pass_filenames: false
         files: \.(m?ts|json)$
+      - id: unit-tests
+        name: unit tests
+        language: system
+        entry: npm test --silent
+        pass_filenames: false
+        files: ^os/(test/|rootfs/usr/lib/pond/).*\.mts$
       - id: policy-tests
         name: policy tests
         language: system
