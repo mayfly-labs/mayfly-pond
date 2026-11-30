@@ -28,7 +28,7 @@ Mayfly Pond
 
 A small box that stays on at home and runs [Mayfly](https://github.com/JGalego/mayfly), so a maker's apps keep answering when their laptop closes.
 
-The operating system's image builds for x86_64 and aarch64, with Mayfly in it, and the x86_64 one boots in a VM. The setup page is still a placeholder. [The design](docs/design.md) says what a Pond is, what is verified and what is still assumed.
+The operating system's image builds for x86_64 and aarch64, with Mayfly in it, and the x86_64 one boots in a VM and as an appliance for VirtualBox and VMware. Its setup page takes the owner from the code on the box's screen to their tailnet and their phone. [The design](docs/design.md) says what a Pond is, what is verified and what is still assumed.
 
 | Folder | What is in it |
 |---|---|
@@ -36,6 +36,14 @@ The operating system's image builds for x86_64 and aarch64, with Mayfly in it, a
 | [`policy/`](policy) | What the build may do and what the image may be, as OPA policies with their own tests |
 | [`vm/`](vm) | Makes a disk from the image and boots it on a home network of its own, to prove what it does |
 | [`docs/`](docs) | The design |
+
+## Use it
+
+In VirtualBox or VMware, on a computer that stays on at home:
+
+1. Download `pond.ova` from the [latest release](https://github.com/mayfly-labs/mayfly-pond/releases/latest), and import it.
+2. Set its network adapter to **Bridged**, so phones on the home network find `pond.local`, and start it.
+3. Open the address its screen shows from a phone on the same network, and follow the page: it joins the Pond to your tailnet and pairs your phone with Mayfly.
 
 ## Build it and check it
 
@@ -48,7 +56,18 @@ pixi run check-image   # builds localhost/pond and holds it to the policies
 vm/disk.sh             # makes out/pond.qcow2 from it
 vm/check.sh            # boots it, and checks it from inside and from its network
 vm/shell.sh            # boots it with a root shell on its console, to look around
+vm/disk.sh --appliance && vm/appliance.sh   # makes out/pond.ova, and boots it as VirtualBox would
 ```
+
+## Release it
+
+Every push to `main` that passes CI publishes its image, signed, as `ghcr.io/mayfly-labs/pond:beta`. To release one, tag its commit:
+
+```sh
+git tag v0.1.0 <commit> && git push origin v0.1.0
+```
+
+The [release workflow](.github/workflows/release.yml) checks the commit's image carries the owner's signature, makes the appliance from it and boots it, then ships that same image as `0.1.0` and as `stable`, which every Pond updates from, and attaches `pond.ova` to the release.
 
 ## What is checked
 
@@ -60,13 +79,16 @@ The image is safe only if it does what the design says and nothing else. So the 
 | Image, exactly: the packages it adds to its base and takes from it, the units that start, the masked units, setuid and setgid files, files with capabilities | [`image.rego`](policy/image.rego), on the facts [`image-facts.ts`](policy/image-facts.ts) collects |
 | Image, never: an SSH server or another way in, `authorized_keys`, npm, pip, compilers, Docker, Kubernetes, sudo rules, kernel arguments, an unlocked account, a second root, files anyone can write, secrets in the environment | the same |
 | Image, always: SELinux enforcing, and the firewall's default zone `pond`, which lets in `dhcpv6-client` alone | the same |
-| In a VM: the health check passes, and a pod is back after a reboot. Before setup, `pond.local` serves the setup page and only TCP 80 answers. Once setup is done nothing answers and `pond.local` no longer resolves, at once and after a reboot | [`vm/check.sh`](vm/check.sh), which scans every TCP port and the usual UDP ports from the Pond's network, over IPv4 and IPv6 |
+| In a VM: the health check passes, and a pod is back after a reboot. Before setup, `pond.local` serves the setup page, which takes the right code and no other and offers Tailscale's sign-in, and only TCP 80 answers. Once setup is done nothing answers and `pond.local` no longer resolves, at once and after a reboot | [`vm/check.sh`](vm/check.sh), which scans every TCP port and the usual UDP ports from the Pond's network, over IPv4 and IPv6 |
+| As an appliance: it boots from a SATA disk with an Intel network card under BIOS, as VirtualBox runs it, answers as `pond.local`, and shows the setup address on its screen | [`vm/appliance.sh`](vm/appliance.sh), which keeps a picture of the screen |
+| Updates: the box takes its image only when the owner's key signed it | the image's container policy, enforced at install, and held to it by `image.rego`. CI checks each signature with `cosign` |
 | No important or critical security update is pending | `dnf check-upgrade --security`, in the image, and each night in the published one |
 | The Pond's Podman is the one its Mayfly was tested on | `check-image` reads it from Mayfly's CI, at the commit the pinned Mayfly image was built from |
-| The policies do what they say | `opa test`: 48 tests |
+| The policies do what they say | `opa test`: 51 tests |
+| The setup page does what it says | `npm test`: 11 tests |
 | Shell scripts, TypeScript, commit messages | shellcheck, `tsc` with `strict`, Conventional Commits, no assistant trailers |
 
-Not yet: nothing has booted on a Pi, and the aarch64 image is built and held to policy but has never booted. The build isn't reproducible, since its packages are the day's Fedora. Nothing is signed or published.
+Not yet: nothing has booted on a Pi, and the aarch64 image is built and held to policy but has never booted. The build isn't reproducible, since its packages are the day's Fedora. Nobody has imported the appliance into VirtualBox or VMware themselves.
 
 ## License
 
