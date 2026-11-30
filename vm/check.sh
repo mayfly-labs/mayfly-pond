@@ -120,6 +120,7 @@ boot
 await "health check passed"
 await "ssh server"
 said "health check"
+said "network up"
 said "mayfly answers"
 said "selinux"
 said "ssh server"
@@ -159,6 +160,7 @@ power_off
 boot
 await "ready after setup"
 said "setup page"
+said "mdns"
 said "listens"
 reachable "" ""
 power_off

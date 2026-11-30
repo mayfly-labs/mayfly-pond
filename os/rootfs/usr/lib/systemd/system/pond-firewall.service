@@ -1,0 +1,12 @@
+[Unit]
+Description=Wait until the firewall filters the home network
+# firewalld tells systemd it has started once it's on D-Bus, before it loads its rules, and NetworkManager would bring the home
+# network up meanwhile: CI's VM found a port open for seconds after boot. --state says running only once the rules are in.
+Requires=firewalld.service
+After=firewalld.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/sh -c 'until /usr/bin/firewall-cmd --state >/dev/null 2>&1; do sleep 0.2; done'
+TimeoutStartSec=2min

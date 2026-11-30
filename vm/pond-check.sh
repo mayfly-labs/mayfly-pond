@@ -41,8 +41,18 @@ listeners() {
   ss --no-header --listening --tcp --udp --numeric --processes | awk '$5 !~ /^(127\.|\[::1\])/ { print "POND-CHECK listens", $1, $5, $7 }' | sort --unique
 }
 
+# NetworkManager waits for the firewall's rules: when each was done starting, by the monotonic clock.
+network_after_firewall() {
+  local firewall network
+  firewall="$(systemctl show --property ActiveEnterTimestampMonotonic --value pond-firewall.service)"
+  network="$(systemctl show --property ExecMainStartTimestampMonotonic --value NetworkManager.service)"
+  (( firewall > 0 && network >= firewall )) || failed "the network came up before the firewall filtered it"
+  say "network up after the firewall"
+}
+
 mkdir --parents "$STATE"
 health_check
+network_after_firewall
 
 if [[ ! -e "$STATE/pod" ]]; then
   say "mayfly answers $(curl --silent --max-time 2 http://127.0.0.1:18099/healthz)"
@@ -80,7 +90,10 @@ elif [[ ! -e "$STATE/closed" ]]; then
   touch "$STATE/closed"
   say "setup marked done"
 else
+  systemctl is-active --quiet pond-setup.service && failed "the setup page runs after setup"
+  systemctl is-active --quiet avahi-daemon.service && failed "pond.local is announced after setup"
   say "setup page $(systemctl is-active pond-setup.service)"
+  say "mdns $(systemctl is-active avahi-daemon.service)"
   listeners
   say "ready after setup"
 fi
