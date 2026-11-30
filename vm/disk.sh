@@ -6,6 +6,8 @@ set -euo pipefail
 # shellcheck source=lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
+# As given, for the run inside the container.
+readonly ARGS=("$@")
 appliance=false
 if [[ "${1:-}" == --appliance ]]; then
   appliance=true
@@ -27,7 +29,7 @@ if ! inside; then
   mkdir -p "$OUT"
   rm -f "$OUT/pond.oci.tar"
   podman save --quiet --format oci-archive --output "$OUT/pond.oci.tar" "$IMAGE"
-  enter "$@"
+  enter "${ARGS[@]}"
 fi
 
 cd /out
