@@ -1,0 +1,20 @@
+# Not part of the Pond: vm/shell.sh hands this to the VM as a systemd credential, with the welcome it shows.
+[Unit]
+Description=A root shell on the console
+After=systemd-user-sessions.service
+Conflicts=serial-getty@ttyS0.service
+
+[Service]
+Environment=HOME=/root TERM=xterm-256color
+WorkingDirectory=/root
+LoadCredential=welcome
+ExecStartPre=/usr/bin/cat %d/welcome
+ExecStart=/bin/bash --login
+StandardInput=tty
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/ttyS0
+TTYReset=yes
+TTYVHangup=yes
+Restart=always
+RestartSec=0
