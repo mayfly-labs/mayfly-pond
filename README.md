@@ -28,22 +28,26 @@ Mayfly Pond
 
 A small box that stays on at home and runs [Mayfly](https://github.com/JGalego/mayfly), so a maker's apps keep answering when their laptop closes.
 
-The operating system's image builds for x86_64 and aarch64, with a placeholder where Mayfly will be. [The design](docs/design.md) says what a Pond is, what is verified and what is still assumed.
+The operating system's image builds for x86_64 and aarch64, and the x86_64 one boots in a VM, with a placeholder where Mayfly will be. [The design](docs/design.md) says what a Pond is, what is verified and what is still assumed.
 
 | Folder | What is in it |
 |---|---|
 | [`os/`](os) | The Pond's operating system: Fedora bootc with rootless Podman, Tailscale, a firewall and a health check |
 | [`policy/`](policy) | What the build may do and what the image may be, as OPA policies with their own tests |
+| [`vm/`](vm) | Makes a disk from the image and boots it on a home network of its own, to prove what it does |
 | [`docs/`](docs) | The design |
 
 ## Build it and check it
 
-It needs Podman 5 or later with `overlay` storage, Node 24, [pixi](https://pixi.sh) and pre-commit. Nothing needs root.
+It needs Podman 5 or later with `overlay` storage, Node 24, [pixi](https://pixi.sh) and pre-commit. The VM needs `/dev/kvm`. Nothing needs root. CI runs all of it on every push.
 
 ```sh
 nvm use && npm ci
 pre-commit install
 pixi run check-image   # builds localhost/pond and holds it to the policies
+vm/disk.sh             # makes out/pond.qcow2 from it
+vm/check.sh            # boots it, and checks it from inside and from its network
+vm/shell.sh            # boots it with a root shell on its console, to look around
 ```
 
 ## What is checked
@@ -56,8 +60,9 @@ The image is safe only if it does what the design says and nothing else. So the 
 | Image, exactly: the packages it adds to its base and takes from it, the units that start, the masked units, setuid and setgid files, files with capabilities | [`image.rego`](policy/image.rego), on the facts [`image-facts.ts`](policy/image-facts.ts) collects |
 | Image, never: an SSH server or another way in, `authorized_keys`, npm, pip, compilers, Docker, Kubernetes, sudo rules, kernel arguments, an unlocked account, a second root, files anyone can write, secrets in the environment | the same |
 | Image, always: SELinux enforcing, and the firewall's default zone `pond`, which lets in `dhcpv6-client` alone | the same |
+| In a VM: the health check passes, and a pod is back after a reboot. Before setup, `pond.local` serves the setup page and only TCP 80 answers. Once setup is done nothing answers and `pond.local` no longer resolves, at once and after a reboot | [`vm/check.sh`](vm/check.sh), which scans every TCP port and the usual UDP ports from the Pond's network, over IPv4 and IPv6 |
 | No important or critical security update is pending | `dnf check-upgrade --security`, in the image |
 | The policies do what they say | `opa test`: 48 tests |
 | Shell scripts, TypeScript, commit messages | shellcheck, `tsc` with `strict`, Conventional Commits, no assistant trailers |
 
-Not yet: the image hasn't booted, in a VM or on a Pi. The build isn't reproducible, since its packages are the day's Fedora. Nothing is signed or published.
+Not yet: nothing has booted on a Pi, and the aarch64 image is built and held to policy but has never booted. The build isn't reproducible, since its packages are the day's Fedora. Nothing is signed or published.
