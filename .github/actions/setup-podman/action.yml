@@ -5,7 +5,7 @@ runs:
   steps:
     - shell: bash
       run: |
-        pixi global install "podman>=5"
+        pixi global install "podman==5.8.9"
         echo "$HOME/.pixi/bin" >> "$GITHUB_PATH"
         env="$HOME/.pixi/envs/podman"
         # Use the env's runtime and conmon, not the runner's older ones.

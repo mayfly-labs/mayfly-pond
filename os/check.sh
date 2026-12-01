@@ -34,13 +34,26 @@ step "The image lacks no important security update"
 podman run --rm --entrypoint dnf "$IMAGE" --quiet check-upgrade --security --advisory-severities=critical,important
 echo "none pending"
 
+# The Pond runs the Mayfly its Containerfile pins, which only Mayfly's own CI may have built: GitHub's attestation names the
+# repository and workflow that built the image, which its own labels can't be trusted to. Needs the gh CLI, signed in.
+readonly MAYFLY_REPOSITORY=JGalego/mayfly
+mayfly="$(grep --only-matching --extended-regexp 'ghcr\.io/jgalego/mayfly-pond@sha256:[0-9a-f]{64}' "$ROOT/os/Containerfile")"
+readonly mayfly
+
+step "The Mayfly it pins was built by Mayfly's own CI"
+gh attestation verify "oci://$mayfly" --repo "$MAYFLY_REPOSITORY" >/dev/null
+echo "attested by $MAYFLY_REPOSITORY"
+
 # Mayfly's CI says which Podman its integration tests ran on, at the commit its image was built from. A Pond ships no other.
 step "The image's Podman is the one its Mayfly was tested on"
-mayfly="$(grep --only-matching --extended-regexp 'ghcr\.io/jgalego/mayfly-pond@sha256:[0-9a-f]{64}' "$ROOT/os/Containerfile")"
 podman pull --quiet "$mayfly" >/dev/null
 label() { podman image inspect --format "{{index .Labels \"org.opencontainers.image.$1\"}}" "$mayfly"; }
 repository="$(label source)"
 revision="$(label revision)"
+if [[ "$repository" != "https://github.com/$MAYFLY_REPOSITORY" ]]; then
+  echo "The Mayfly image says it comes from ${repository:-nowhere}, not https://github.com/$MAYFLY_REPOSITORY."
+  exit 1
+fi
 tested="$(curl --fail --silent --show-error "${repository/github.com/raw.githubusercontent.com}/$revision/.github/workflows/ci.yml" |
   sed --quiet --regexp-extended 's|.*quay\.io/podman/stable:v([0-9.]+)@sha256:.*|\1|p')"
 ours="$(podman run --rm --entrypoint rpm "$IMAGE" --query --queryformat '%{VERSION}' podman)"

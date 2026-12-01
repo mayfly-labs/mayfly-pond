@@ -147,8 +147,11 @@ jobs:
       - name: Build the image and prove it meets policy
         env:
           POND_BASE: ${{ needs.base.outputs.base }}
+          # For `gh attestation verify` of the Mayfly image the Containerfile pins.
+          GH_TOKEN: ${{ github.token }}
         run: pixi run check-image
-      # Not published yet: the publish job signs these, the very images the policies proved, once every job has passed.
+      # Not published yet: the publish job signs these, the very images the policies proved, once every job has passed. Named by
+      # this run too, so a night's build of the same commit can't swap what a push's jobs went on to boot and sign.
       - name: Keep the proven image for publishing
         if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule')
         env:
@@ -156,7 +159,7 @@ jobs:
           ARCH: ${{ matrix.arch }}
         run: |
           echo "$TOKEN" | podman login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          podman push --quiet localhost/pond "docker://ghcr.io/mayfly-labs/pond:ci-$GITHUB_SHA-$ARCH"
+          podman push --quiet localhost/pond "docker://ghcr.io/mayfly-labs/pond:ci-$GITHUB_SHA-$GITHUB_RUN_ID-$ARCH"
 
   # On a run that publishes, it boots the very image the proof kept, which the publish job signs: what ships is what was
   # checked. Elsewhere nothing is kept, so it builds its own.
@@ -185,7 +188,7 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - name: Fetch the image the proof kept
         if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule')
-        run: podman tag "$(podman pull --quiet "docker://ghcr.io/mayfly-labs/pond:ci-$GITHUB_SHA-x86_64")" localhost/pond
+        run: podman tag "$(podman pull --quiet "docker://ghcr.io/mayfly-labs/pond:ci-$GITHUB_SHA-$GITHUB_RUN_ID-x86_64")" localhost/pond
       - name: Build the image
         if: ${{ !(github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule')) }}
         env:
@@ -231,10 +234,10 @@ jobs:
       - name: Fetch the image the proof kept
         if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule')
         run: |
-          podman tag "$(podman pull --quiet "docker://ghcr.io/mayfly-labs/pond:ci-$GITHUB_SHA-x86_64")" localhost/pond
+          podman tag "$(podman pull --quiet "docker://ghcr.io/mayfly-labs/pond:ci-$GITHUB_SHA-$GITHUB_RUN_ID-x86_64")" localhost/pond
           # The image the appliance is made from, by its digest, for a release to know it by.
           mkdir -p out
-          echo "sha256:$(skopeo inspect --raw "docker://ghcr.io/mayfly-labs/pond:ci-$GITHUB_SHA-x86_64" | sha256sum | cut --delimiter ' ' --fields 1)" >out/pond.ova.image
+          echo "sha256:$(skopeo inspect --raw "docker://ghcr.io/mayfly-labs/pond:ci-$GITHUB_SHA-$GITHUB_RUN_ID-x86_64" | sha256sum | cut --delimiter ' ' --fields 1)" >out/pond.ova.image
       - name: Build the image
         if: ${{ !(github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule')) }}
         env:
@@ -316,7 +319,7 @@ jobs:
           printf '%s' "$PASSPHRASE" >"$RUNNER_TEMP/passphrase"
           podman manifest create localhost/pond:list
           for arch in x86_64 aarch64; do
-            podman manifest add localhost/pond:list "docker://ghcr.io/mayfly-labs/pond:ci-$GITHUB_SHA-$arch"
+            podman manifest add localhost/pond:list "docker://ghcr.io/mayfly-labs/pond:ci-$GITHUB_SHA-$GITHUB_RUN_ID-$arch"
           done
           # beta only moves forward: a night's build that ends after a newer commit's push leaves it on the newer one.
           tags=("$GITHUB_SHA")

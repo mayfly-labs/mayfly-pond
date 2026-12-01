@@ -1,0 +1,23 @@
+# What the repository pins, kept up to date by pull requests that CI proves before anyone merges them. Actions are pinned to a
+# commit with their tag alongside: Dependabot moves both. The base images, Mayfly's digest, Podman and cosign are moved by hand,
+# since each is a decision about what a Pond ships.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: "ci"
+  - package-ecosystem: github-actions
+    directory: /.github/actions/setup-podman
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: "ci"
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: "build"
