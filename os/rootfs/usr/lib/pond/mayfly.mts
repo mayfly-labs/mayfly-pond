@@ -6,14 +6,23 @@ export function mayflyAt(socketPath = `/run/user/${process.getuid?.() ?? 0}/mayf
   return {
     async ownerPairing() {
       const answer = await ask(socketPath, "POST", "/owner-pairing").catch(() => undefined);
-      if (answer === undefined) return { problem: "Mayfly is starting so wait a moment" };
-      return answer as { url: string; expires: number } | { problem: string };
+      return pairingFrom(answer) ?? { problem: "Mayfly is starting so wait a moment" };
     },
     async ownerPaired() {
       const answer = (await ask(socketPath, "GET", "/owner-paired").catch(() => undefined)) as { paired?: boolean } | undefined;
       return answer?.paired === true;
     },
   };
+}
+
+/** What Mayfly says to a request for a pairing link, if it is one: a link and when it expires, or what stands in the way. */
+export function pairingFrom(answer: unknown): { readonly url: string; readonly expires: number } | { readonly problem: string } | undefined {
+  if (typeof answer !== "object" || answer === null) return undefined;
+  const { url, expires, problem } = answer as { url?: unknown; expires?: unknown; problem?: unknown };
+  if (typeof problem === "string") return { problem };
+  // A link that is no link, or an expiry that is no time, would be kept for good: its age is never found out.
+  if (typeof url === "string" && URL.canParse(url) && typeof expires === "number" && Number.isFinite(expires)) return { url, expires };
+  return undefined;
 }
 
 function ask(socketPath: string, method: string, path: string): Promise<unknown> {

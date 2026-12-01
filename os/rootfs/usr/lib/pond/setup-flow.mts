@@ -12,6 +12,8 @@ export type Step =
   | { readonly step: "join"; readonly loginUrl: string | null }
   | { readonly step: "confirm"; readonly account: string }
   | { readonly step: "https" }
+  /** The box's key expires, in 180 days unless Tailscale is told otherwise, and then nothing reaches Mayfly. */
+  | { readonly step: "expiry" }
   | { readonly step: "pair"; readonly url: string | null; readonly keyExpires: boolean; readonly problem?: string }
   /** Mayfly's page, from the link that paired the owner's device, or null when setup started again after that and never showed one. */
   | { readonly step: "done"; readonly host: string; readonly page: string | null };
@@ -44,6 +46,13 @@ export interface SetupFlow {
   step(): Promise<Step>;
   /** The owner says whether the tailnet the box joined is theirs. If not, the box leaves it and joins again. */
   confirm(yours: boolean): Promise<void>;
+  /** The owner goes on with a key that expires. They were told what it costs. */
+  keepExpiry(): void;
+  /**
+   * Whether setup has run its course: the tailnet is the owner's, and a device of theirs has paired. It asks the box, not the
+   * page, so setup ends even when the owner's phone has left the page, and it changes nothing.
+   */
+  finished(): Promise<boolean>;
 }
 
 export function setupFlow(code: string, { tailnet, mayfly, now = Date.now }: { readonly tailnet: Tailnet; readonly mayfly: Mayfly; readonly now?: () => number }): SetupFlow {
@@ -52,21 +61,25 @@ export function setupFlow(code: string, { tailnet, mayfly, now = Date.now }: { r
   let wrong = 0;
   let lockedUntil = 0;
   let confirmed: string | undefined;
+  let expiryKept = false;
   let pairing: { readonly url: string; readonly expires: number } | undefined;
   return {
+    // The right code always works: it is 80 bits, so no one finds it by trying, and a lock that shut it out too would let any
+    // device on the home network keep the owner from setting up. Wrong codes are what's refused for a while.
     enter(tried) {
-      if (now() < lockedUntil) return { refused: "locked", retryIn: lockedUntil - now() };
-      if (!timingSafeEqual(hashOf(normal(tried)), expected)) {
-        wrong += 1;
-        if (wrong >= WRONG_CODES) {
-          wrong = 0;
-          lockedUntil = now() + LOCKED_MS;
-        }
-        return { refused: "wrong" };
+      if (timingSafeEqual(hashOf(normal(tried)), expected)) {
+        wrong = 0;
+        lockedUntil = 0;
+        token = randomBytes(32).toString("base64url");
+        return { token };
       }
-      wrong = 0;
-      token = randomBytes(32).toString("base64url");
-      return { token };
+      if (now() < lockedUntil) return { refused: "locked", retryIn: lockedUntil - now() };
+      wrong += 1;
+      if (wrong >= WRONG_CODES) {
+        wrong = 0;
+        lockedUntil = now() + LOCKED_MS;
+      }
+      return { refused: "wrong" };
     },
     allows(tried) {
       return token !== undefined && tried !== undefined && timingSafeEqual(hashOf(tried), hashOf(token));
@@ -79,6 +92,7 @@ export function setupFlow(code: string, { tailnet, mayfly, now = Date.now }: { r
       }
       if (confirmed !== net.account) return { step: "confirm", account: net.account };
       if (!net.https) return { step: "https" };
+      if (net.keyExpires && !expiryKept) return { step: "expiry" };
       if (await mayfly.ownerPaired()) return { step: "done", host: net.host, page: pageOf(pairing) };
       if (pairing === undefined || pairing.expires - now() < FRESH_MS) {
         const offered = await mayfly.ownerPairing();
@@ -95,8 +109,19 @@ export function setupFlow(code: string, { tailnet, mayfly, now = Date.now }: { r
         return;
       }
       confirmed = undefined;
+      expiryKept = false;
       pairing = undefined;
       await tailnet.leave();
+    },
+    keepExpiry() {
+      expiryKept = true;
+    },
+    async finished() {
+      // Nothing to ask Tailscale until the owner has said the tailnet is theirs.
+      if (confirmed === undefined) return false;
+      const net = await tailnet.state();
+      if (!net.joined || net.account !== confirmed || !net.https || (net.keyExpires && !expiryKept)) return false;
+      return mayfly.ownerPaired();
     },
   };
 }

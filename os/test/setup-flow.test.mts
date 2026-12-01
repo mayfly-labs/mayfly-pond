@@ -40,15 +40,18 @@ describe("setup's code", () => {
     assert.equal(flow.allows(undefined), false);
   });
 
-  it("stops listening for a minute after five wrong codes, the right one included", () => {
+  it("stops listening to wrong codes for a minute after five of them, and never to the right one", () => {
     const { flow, tick } = setUp();
 
     for (let tried = 1; tried < WRONG_CODES; tried++) assert.deepEqual(flow.enter("WRONG"), { refused: "wrong" });
     flow.enter("WRONG");
 
-    assert.deepEqual(flow.enter(CODE), { refused: "locked", retryIn: LOCKED_MS });
-    tick(LOCKED_MS);
+    assert.deepEqual(flow.enter("WRONG"), { refused: "locked", retryIn: LOCKED_MS });
+    // Whoever else is on the home network can keep wrong codes coming, and never keep the owner out.
     assert.ok("token" in flow.enter(CODE));
+    assert.deepEqual(flow.enter("WRONG"), { refused: "wrong" });
+    tick(LOCKED_MS);
+    assert.deepEqual(flow.enter("WRONG"), { refused: "wrong" });
   });
 });
 
@@ -73,14 +76,30 @@ describe("setup's steps", () => {
     assert.equal((await flow.step()).step, "join");
   });
 
-  it("waits for HTTPS, then gives the link that pairs the owner's device, saying when the box's key expires", async () => {
+  it("waits for HTTPS, then for the box's key to stop expiring, then gives the link that pairs the owner's device", async () => {
     const { flow, tailnet } = setUp({ ...JOINED, https: false, keyExpires: true });
     await flow.confirm(true);
 
     assert.deepEqual(await flow.step(), { step: "https" });
     tailnet.state = { ...JOINED, keyExpires: true };
+    assert.deepEqual(await flow.step(), { step: "expiry" });
+    tailnet.state = JOINED;
 
+    assert.deepEqual(await flow.step(), { step: "pair", url: "https://pond.tail1a2b.ts.net:38099/#pair=code", keyExpires: false });
+  });
+
+  it("goes on with a key that expires when the owner says so, and asks again if the box leaves the tailnet", async () => {
+    const { flow, tailnet } = setUp({ ...JOINED, keyExpires: true });
+    await flow.confirm(true);
+
+    assert.deepEqual(await flow.step(), { step: "expiry" });
+    flow.keepExpiry();
     assert.deepEqual(await flow.step(), { step: "pair", url: "https://pond.tail1a2b.ts.net:38099/#pair=code", keyExpires: true });
+
+    await flow.confirm(false);
+    tailnet.state = { ...JOINED, keyExpires: true };
+    await flow.confirm(true);
+    assert.deepEqual(await flow.step(), { step: "expiry" });
   });
 
   it("swaps a pairing link about to expire for a new one, and keeps one that's fresh", async () => {
@@ -130,6 +149,39 @@ describe("setup's steps", () => {
   });
 });
 
+describe("when setup has run its course", () => {
+  it("is not before the owner says the tailnet is theirs, however paired Mayfly says the box is", async () => {
+    const { flow, calls } = setUp(JOINED, { ownerPaired: async () => true });
+
+    assert.equal(await flow.finished(), false);
+    await flow.confirm(true);
+    assert.equal(await flow.finished(), true);
+    assert.deepEqual(calls, []);
+  });
+
+  it("is when the owner's device has paired on their tailnet, and not while HTTPS, or a key that expires, is yet to be dealt with", async () => {
+    let paired = false;
+    const { flow, tailnet } = setUp({ ...JOINED, https: false, keyExpires: true }, { ownerPaired: async () => paired });
+    await flow.confirm(true);
+    paired = true;
+
+    assert.equal(await flow.finished(), false);
+    tailnet.state = { ...JOINED, keyExpires: true };
+    assert.equal(await flow.finished(), false);
+    flow.keepExpiry();
+    assert.equal(await flow.finished(), true);
+  });
+
+  it("is not on another tailnet than the one the owner said was theirs, and changes nothing by asking", async () => {
+    const { flow, tailnet, calls } = setUp(JOINED, { ownerPaired: async () => true });
+    await flow.confirm(true);
+    tailnet.state = { ...JOINED, account: "someone@example.com" };
+
+    assert.equal(await flow.finished(), false);
+    assert.deepEqual(calls, []);
+  });
+});
+
 describe("what Tailscale says", () => {
   it("is a box on no tailnet yet, with the link that signs it in once there is one", () => {
     assert.deepEqual(tailnetState({ BackendState: "NeedsLogin" }), { joined: false, loginUrl: null });
@@ -142,5 +194,13 @@ describe("what Tailscale says", () => {
 
     assert.deepEqual(tailnetState(status), { joined: true, account: "you@example.com", host: "pond.tail1a2b.ts.net", https: true, keyExpires: true });
     assert.deepEqual(tailnetState({ ...status, CertDomains: null, Self: { DNSName: "pond.tail1a2b.ts.net.", UserID: 42 } }), { joined: true, account: "you@example.com", host: "pond.tail1a2b.ts.net", https: false, keyExpires: false });
+  });
+
+  it("takes a key with no date, or Go's zero time, for one that doesn't expire", () => {
+    const status = { BackendState: "Running", Self: { DNSName: "pond.tail1a2b.ts.net.", UserID: 42 }, User: { "42": { LoginName: "you@example.com" } }, CertDomains: ["pond.tail1a2b.ts.net"] };
+
+    for (const KeyExpiry of ["", "0001-01-01T00:00:00Z"]) {
+      assert.equal((tailnetState({ ...status, Self: { ...status.Self, KeyExpiry } }) as { keyExpires: boolean }).keyExpires, false);
+    }
   });
 });

@@ -5,6 +5,8 @@ const REFUSED = { 403: "That code doesn't work", 429: "Too many wrong codes so w
 
 let token = sessionStorage.getItem(TOKEN);
 let polling;
+// The step the page showed last.
+let lastStep;
 
 const fromLink = /^#([\w-]+)$/.exec(location.hash)?.[1];
 // Off the address at once: it should stay in no history or bookmark.
@@ -16,6 +18,7 @@ element("code-form").addEventListener("submit", (event) => {
 });
 element("mine").addEventListener("click", () => void confirm(true));
 element("not-mine").addEventListener("click", () => void confirm(false));
+element("keep-expiry").addEventListener("click", () => void keepExpiry());
 
 if (fromLink !== undefined) void enter(fromLink);
 else if (token !== null) follow();
@@ -37,7 +40,12 @@ function follow() {
 
 async function poll() {
   const response = await fetch("/step", { headers: { authorization: `Bearer ${token}` } }).catch(() => undefined);
-  if (response === undefined) return problem("Your Pond isn't answering");
+  if (response === undefined) {
+    // The Pond closes this page itself once a device of the owner's has paired, perhaps while the phone was away. A blip looks
+    // the same, so the page goes on asking, and says both.
+    if (lastStep === "pair") return problem("Your Pond isn't answering. If your phone has paired it closed this page, so open Mayfly from your phone");
+    return problem("Your Pond isn't answering");
+  }
   if (response.status === 401) {
     clearInterval(polling);
     sessionStorage.removeItem(TOKEN);
@@ -49,6 +57,7 @@ async function poll() {
 }
 
 function render(step) {
+  lastStep = step.step;
   show(step.step);
   if (step.step === "join") {
     element("login").hidden = step.loginUrl === null;
@@ -57,7 +66,6 @@ function render(step) {
   }
   if (step.step === "confirm") element("account").textContent = step.account;
   if (step.step === "pair") {
-    element("key-expiry").hidden = !step.keyExpires;
     element("pair").hidden = step.url === null;
     if (step.url !== null) element("pair").href = step.url;
     element("pair-problem").hidden = step.problem === undefined;
@@ -74,6 +82,11 @@ function render(step) {
 
 async function confirm(yours) {
   await fetch("/confirm", { method: "POST", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ yours }) }).catch(() => undefined);
+  void poll();
+}
+
+async function keepExpiry() {
+  await fetch("/keep-expiry", { method: "POST", headers: { authorization: `Bearer ${token}` } }).catch(() => undefined);
   void poll();
 }
 

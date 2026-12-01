@@ -20,7 +20,12 @@ export function tailnetState(status: Status): TailnetState {
   if (status.BackendState !== "Running") return { joined: false, loginUrl: status.AuthURL || null };
   const host = (status.Self?.DNSName ?? "").replace(/\.$/, "");
   const account = status.User?.[String(status.Self?.UserID)]?.LoginName ?? "";
-  return { joined: true, account, host, https: host !== "" && (status.CertDomains ?? []).includes(host), keyExpires: Boolean(status.Self?.KeyExpiry) };
+  return { joined: true, account, host, https: host !== "" && (status.CertDomains ?? []).includes(host), keyExpires: expires(status.Self?.KeyExpiry) };
+}
+
+// A key with no expiry has no date, or Go's zero time, which setup must not take for one: it would wait for nothing.
+function expires(date: string | undefined): boolean {
+  return date !== undefined && date !== "" && !date.startsWith("0001-");
 }
 
 export function tailscale(cli = "tailscale"): Tailnet {

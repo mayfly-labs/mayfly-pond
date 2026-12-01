@@ -44,9 +44,16 @@
         <p class="quiet">This page goes on once it's on</p>
       </section>
 
+      <section data-step="expiry" hidden>
+        <h2>Keep your Pond on your tailnet</h2>
+        <p>Tailscale signs a Pond out after 180 days, and then nothing reaches Mayfly until it is set up again. Turn off key expiry for <code>pond</code> in Machines</p>
+        <a class="button" href="https://login.tailscale.com/admin/machines" target="_blank" rel="noopener">Open Machines</a>
+        <p class="quiet">This page goes on once it's off</p>
+        <button id="keep-expiry" type="button" class="secondary">Go on anyway</button>
+      </section>
+
       <section data-step="pair" hidden>
         <h2>Pair your phone</h2>
-        <p id="key-expiry" hidden>First turn off key expiry for <code>pond</code> in <a href="https://login.tailscale.com/admin/machines" target="_blank" rel="noopener">Machines</a> so your Pond stays on your tailnet</p>
         <p>Turn Tailscale back on in your phone and open Mayfly</p>
         <a id="pair" class="button" target="_blank" rel="noopener" hidden>Open Mayfly</a>
         <p id="pair-problem" class="quiet" hidden></p>
