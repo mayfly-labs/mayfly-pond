@@ -1,8 +1,8 @@
 # Design: Mayfly Pond
 
-Status: agreed on 2026-11-30, with a VM appliance added the same day. The image builds for both architectures and meets its policies in CI. CI boots it in a VM, where it found the firewall loading its rules after the network was up: fixed, and waiting on CI again. Mayfly's pond shell runs headless, and is on its way into the image: see the [plan](#plan).
+Status, 2026-12-01: agreed on 2026-11-30. The image builds for both architectures, meets its policies in CI, and boots in a VM there, as a VirtualBox and VMware appliance that every release attaches. Mayfly's pond shell is in the image, and the owner has set a Pond up from a phone. Not built yet, in the order of the [plan](#plan): backups, the way back in on the home network when the box's key expires, restoring onto a new box, remembering an image that failed, the Pi disk image, and anything that has booted on a Pi or on aarch64. A section marked *not built yet* is design only.
 
-A Pond is a small box that stays on at home and runs Mayfly, so a maker's apps keep answering when their laptop closes. It runs the same Mayfly and the same app contract as a laptop, so an app moves between a laptop, a Pond and Enterprise unchanged. It has no screen: the owner sets it up and uses it from their phone.
+A Pond is a small box that stays on at home and runs Mayfly, so a maker's apps keep answering when their laptop closes. It runs the same Mayfly and the same app contract as a laptop, so an app moves between a laptop, a Pond and Enterprise unchanged. A Pi has no screen, and the appliance has the screen of its VM: the owner sets either up and uses it from their phone.
 
 The first product is an image people flash onto their own Raspberry Pi 5 with an NVMe SSD on an M.2 HAT, and the same image as an appliance for VirtualBox or VMware, for people with a computer that's on anyway. Models stay the owner's choice, a cloud key or an OpenAI-compatible endpoint elsewhere at home, never on the box.
 
@@ -60,7 +60,7 @@ None of this changes the app contract. It does need these changes in the mayfly 
 The two repos meet in a few places, which the pond shell provides and this repo calls. Setup and the health check reach Mayfly on a socket in its runtime folder, which only `mayfly` and root can open: a pairing code lives in the running Mayfly's memory, so no separate command could make one.
 
 - `GET /healthz` on the socket, for the health check.
-- `POST /owner-pairing`, the owner's pairing link or what stands in the way, and `POST /recovery-works`, for setup.
+- `POST /owner-pairing`, the owner's pairing link or what stands in the way, and `GET /owner-paired`, whether a device of the owner's has paired, for setup. `POST /recovery-works`, for setup to take the recovery code, is *not built yet*.
 - A command that writes the state and a whole copy of each app's records to a folder, and one that takes them back, for backups.
 - A command that saves the state, for the update.
 - A file listing the images this Mayfly pins, which the update reads from the new image before rebooting.
@@ -77,7 +77,7 @@ sequenceDiagram
   participant M as Mayfly (tailnet)
   Note over S: Boots on Ethernet, announces pond.local
   O->>S: http://pond.local/#35;code (scans the QR)
-  S->>S: Checks the code, which then dies
+  S->>S: Checks the code, and gives the phone a token
   S->>T: tailscale up
   T-->>S: Login URL
   S-->>O: Join your tailnet
@@ -93,7 +93,7 @@ sequenceDiagram
   M-->>O: Add a model, then describe your first app
 ```
 
-- **The code** sits in the URL's fragment, which browsers don't send, and the page posts it once. Five wrong tries lock the page for a minute.
+- **The code** sits in the URL's fragment, which browsers don't send, and the page posts it once. It is 80 bits, so no one finds it by trying: it always works, and five wrong tries in a row make the page refuse wrong ones for a minute. A device on the home network can flood it with wrong ones, and never keep the owner out. A new token ends the one before.
 - **Joining Tailscale** uses Tailscale's login URL, so nothing secret goes from the phone to the box. The box names the account it joined, so the owner can tell it's theirs before pairing.
 - **HTTPS:** Serve needs HTTPS certificates turned on in the tailnet, which a new Tailscale account doesn't have. Setup checks, says where to turn them on, and waits. That puts the box's name, `pond.<tailnet>.ts.net`, in public certificate logs, as on a laptop. The name `pond` says nothing about its owner.
 - **Pairing** happens over the tailnet, as on a laptop today. The pairing secret crosses the LAN once, but it works only on the tailnet, only once, and for 5 minutes. The device token never crosses the LAN.
@@ -107,16 +107,16 @@ Setup needs Ethernet. `pond-flash` could also write Wi-Fi details to the boot pa
 
 Everything goes through the tailnet and a paired device, so losing either locks the owner out.
 
-- **Key expiry:** Tailscale keys last 180 days unless expiry is turned off for the machine. Setup asks the owner to turn it off. The owner page warns while the box's key still has an expiry date, which Tailscale's status reports.
+- **Key expiry:** Tailscale keys last 180 days unless expiry is turned off for the machine. Setup waits, as it does for HTTPS, until the owner turns it off, and lets them go on anyway with a button that says what it costs: a Pond signed out of Tailscale can't be reached until it is set up again, and the way back in below is *not built yet*. The owner page should warn while the box's key still has an expiry date, which Tailscale's status reports: *not built yet*.
 - **The recovery code** shows once on the owner page, right after pairing, so it reaches the owner over HTTPS. Mayfly keeps its hash. It works once, and a new one shows after.
 
 | What happened | Way back |
 |---|---|
 | Every owner device is gone: lost, or its browser's storage wiped, which Safari does after 7 days unused unless the page is on the Home Screen | From any device on the tailnet, the recovery code pairs a new owner device |
-| The box is off the tailnet: its key expired, or the machine was removed | The box opens the setup page on the LAN again, which takes the recovery code and joins the tailnet again. It pairs nothing, and apps and data stay |
+| The box is off the tailnet: its key expired, or the machine was removed | *Not built yet.* The box opens the setup page on the LAN again, which takes the recovery code and joins the tailnet again. It pairs nothing, and apps and data stay |
 | The recovery code is lost too | Reflash, and restore from the off-box backup |
 
-Reopening the setup page is the one case where something listens on the LAN after first boot. Only a box signed out of Tailscale does it, and the page does nothing without the recovery code.
+Reopening the setup page is the one case where something listens on the LAN after first boot. Only a box signed out of Tailscale does it, and the page does nothing without the recovery code. *Not built yet*: today the setup page runs only before setup is done, and a box that falls off the tailnet is reached by importing the appliance again, or by the VM's own console.
 
 ## Updates and rollback
 
@@ -125,7 +125,7 @@ flowchart LR
   ci["CI builds and signs<br/>pond:1.2.0"] --> tag["stable tag moves"]
   tag --> pull["During the day:<br/>download, check signature"]
   pull --> prep["Pull the images the new<br/>Mayfly pins, save its state"]
-  prep --> reboot["3 a.m.: reboot<br/>into the new image"]
+  prep --> reboot["03:00 UTC: reboot<br/>into the new image"]
   reboot --> checks{"Health checks"}
   checks -->|pass| good(["Marked good"])
   checks -->|"fail 3 boots"| back(["Previous image<br/>owner is told"])
@@ -133,15 +133,15 @@ flowchart LR
 
 - **Channels:** `stable` and `beta` tags on `ghcr.io/mayfly-labs/pond`. Every push to `main` that passes CI moves `beta`. A version tag, `vX.Y.Z`, moves `stable` to that commit's very image, by its digest, and the release attaches the appliance made and booted from it. On `main`, CI's VM check and appliance boot the image its proof kept, which is the one it signs, so what ships is what was checked. CI signs with a key pair through `podman push`, and the box's container policy refuses an image without the signature. The policy can list two keys, so a key can be replaced. Boxes pull without signing in, so the image is public.
 - **Fedora's fixes** ship without a commit. CI builds on the newest `fedora-bootc:45` and labels the image with its digest. Fedora rebuilds that base every day, so each night CI asks the published `beta` whether Fedora has a critical or important update it lacks, and only then builds, proves and publishes a new one. A box reboots for a fix, not for each day's base. `beta` only moves forward: a night's build that ends after a newer commit's push leaves `beta` on the newer one.
-- **When:** `fedora-bootc` turns on bootc's own timer, which reboots whenever it finds an update, every 8 hours. We replace it: `bootc upgrade --download-only` during the day, then `--from-downloaded --apply` at 3 a.m. A reboot before then, such as a power cut, stays on the old image. The owner page sets the time and the channel, pauses updates, or updates now.
+- **When:** `fedora-bootc` turns on bootc's own timer, which reboots whenever it finds an update, every 8 hours. We replace it: `bootc upgrade --download-only` three times a day, then `--from-downloaded --apply` at 03:00 UTC, since a Pond sets no time zone yet. A reboot before then, such as a power cut, stays on the old image. Built, and CI downloads a signed image with it. *Not built yet*: the owner page setting the time and the channel, pausing updates, or updating now, and the time in the owner's own zone.
 - **Health checks** cover what an update can break, not the apps: `tailscaled` runs, Podman works for `mayfly`, Mayfly answers `/healthz`. Being signed in to Tailscale counts only if the box was before the update, so an expired key never rolls back a good image. Nor does a broken app.
-- **A rolled-back image isn't tried again.** The box remembers which image failed and waits for the next one.
-- **Before rebooting** the update pulls the runtime, Dex and oauth2-proxy images the new Mayfly pins, so a box that loses the internet after an update still runs its apps. bootc's own way of doing this works only for root's images, so the update pulls them as `mayfly`.
-- **`/var` doesn't roll back**, so apps' data and Mayfly's state stay as they are. The update saves Mayfly's state first, and an older Mayfly that finds state from a newer one puts that copy back. The copy is minutes old, since the rollback follows the reboot. App records need nothing: by the contract, every version reads them.
+- **A rolled-back image isn't tried again.** *Not built yet*: nothing remembers which image failed, so the next day's download stages it again, and a bad release is tried and rolled back each night until the next one replaces it. It needs a greenboot failure script that writes the image's digest down, and the download unit to ask first, proven on a release that fails its health check.
+- **Before rebooting** (*not built yet*) the update pulls the runtime, Dex and oauth2-proxy images the new Mayfly pins, so a box that loses the internet after an update still runs its apps. bootc's own way of doing this works only for root's images, so the update pulls them as `mayfly`.
+- **`/var` doesn't roll back**, so apps' data and Mayfly's state stay as they are. The update should save Mayfly's state first, and an older Mayfly that finds state from a newer one puts that copy back. The copy is minutes old, since the rollback follows the reboot. App records need nothing: by the contract, every version reads them. Saving the state, and the version on it that tells an older Mayfly to put it back, are *not built yet*.
 - **No going back by hand.** Days later the saved copy would be stale, and putting it back would lose every change since. A bad release that passes its checks is fixed by the next one.
 - **`/etc` does roll back**, so the owner's choices, such as the update time, live in `/var`.
-- **The Pi's boot partition** isn't bootc's. The image carries the firmware, U-Boot and device trees, and the box copies them across only when they change, after a boot is marked good. A power cut during that copy could leave the Pi unbootable, so how to copy safely is for the hardware work.
-- **After an update** Mayfly runs the apps again, as the extension does, so a fix to how apps run reaches them.
+- **The Pi's boot partition** (*not built yet*) isn't bootc's. The image carries the firmware, U-Boot and device trees, and the box copies them across only when they change, after a boot is marked good. A power cut during that copy could leave the Pi unbootable, so how to copy safely is for the hardware work.
+- **After an update** (*not built yet*) Mayfly runs the apps again, as the extension does, so a fix to how apps run reaches them.
 
 ## The owner page
 
@@ -163,10 +163,12 @@ A lost owner's phone can do what the owner can until it's forgotten from another
 
 ## Backups
 
+*Not built yet.* This is the design, and nothing below exists in the image.
+
 - **What:** Mayfly's state, the files people attached, and each app's records, copied the way Mayfly copies them before a deploy, so a copy is whole even while the app writes. Images aren't backed up: Mayfly builds them again from the code in its state.
 - **Where:** a restic repository on S3-compatible storage the owner picks, such as Backblaze B2, Cloudflare R2 or a NAS. The owner page takes the bucket's keys.
 - **The password:** restic encrypts everything, saved keys included. The owner page shows the repository's password once, to keep with the recovery code. Without it nobody can read the backups, us included. The box keeps it too, to back up each night.
-- **When:** every night, before the update. The owner page shows the last good backup, and the phone hears when one fails.
+- **When** (*not built yet*): every night, before the update. The owner page shows the last good backup, and the phone hears when one fails.
 - **Restore:** first boot on a new box offers to restore. Mayfly puts back the state and records and deploys each app again. Devices pair again. The new box gets a new tailnet name until the owner removes the old machine and renames the new one `pond`.
 
 ## Security
@@ -175,6 +177,8 @@ A lost owner's phone can do what the owner can until it's forgotten from another
 - **Three gates, as on a laptop.** The tailnet decides which devices connect, pairing decides which of them are the owner's, and Dex still signs people in to every app.
 - **No way in but the page.** The image runs no SSH server and no account has a password. Tests run in a VM, which hands the box a unit to run as a systemd credential, through its virtual firmware.
 - **The SSD isn't encrypted.** A Pi has no TPM to hold the key, and a key on the same SSD protects nothing. Whoever takes the box reads what's on it: API keys, the mail password, sign-in passwords, the box's Tailscale key, and the bucket's keys and backup password, so the backups too. The owner removes the machine from the tailnet and changes the rest. We accept that on a Pi. An x86 box with a TPM could encrypt.
+- **The container policy refuses by default,** and takes the Pond's image only signed with its key. bootc won't update from a system whose policy accepts anything by default, so the default has to be `reject`, and `image.rego` holds it there. Mayfly's own pulls, the images its apps are built on, use an accepting policy in `mayfly`'s home, which Podman reads before the system's: a registry's image reaches mayfly's apps unchecked, as on a laptop, and never the operating system.
+- **The setup page listens on every interface,** the tailnet's included once the box has joined, until setup is done. It does nothing without the code. Binding it to the home network's interface alone is *not built yet*.
 - **Apps reach the home network,** as on a laptop, but a Pond is there around the clock. Mayfly doesn't restrict where a deployed app connects, by its non-goals.
 
 ## In a VM
@@ -258,10 +262,17 @@ Checked on 2026-11-30.
 | The console prints the screen's colours and the logo's quarter blocks, and prints it again when it changes | verified, in QEMU, before setup | The owner's VirtualBox, its bridge passing nothing, showed the QR code and no address on the home network: a code that led nowhere, and no word why. CI's first pictures lacked the address too, after `pond.local` answered. The likely cause: the screen's first `agetty --reload` made `/run/agetty.reload` before the console's agetty had, with `/run`'s label, which SELinux doesn't let agetty watch. tmpfiles now makes it at boot with its own. Since b61ef43 the appliance check boots with the cable out and reads "waiting for the home network" off the screen with `tesseract`, then, cable in, sees it drawn again with the QR code and the line with the box's address, which the VM check finds is the box's. The screen after setup is only in unit tests and a preview drawn in a browser |
 | The setup page, as mayfly in its sandbox, joins the box to a tailnet | verified, up to signing in | CI's VM sets the Pond up from outside: a wrong code refused, the right one taken, and the link Tailscale gives to sign in |
 | The pond shell runs as an ordinary user, with its state, keys and mail account in files only it can read | verified | Run on Podman 5.8 with a stand-in for Tailscale: health, an owner's pairing link, pairing, and the owner page's Settings |
+| bootc refuses to update from a system whose container policy's default is `insecureAcceptAnything`, when it was installed with `--enforce-container-sigpolicy` | verified, in source | `check_sigverify` in bootc's `ostree-ext`, on `main`: "containers-policy.json specifies a default of `insecureAcceptAnything`; refusing usage". It reads only the top-level `default`. 0.1.0 to 0.1.2 shipped that default, which the VM check never tried: no Pond of theirs could update. Found in review on 2026-12-01 |
+| With a default of `reject`, a Pond downloads the signed image its channel names, and refuses an image from another registry | no, until CI says | `vm/pond-check.sh` runs `bootc upgrade --download-only` against `stable` and `podman pull` of another registry's image, in the VM |
+| The Mayfly image the Pond pins was built by Mayfly's repository's CI | verified, on 2026-12-01 | `gh attestation verify oci://… --repo JGalego/mayfly`, which `check-image` now runs |
+| A Pond switches to a downloaded update at its time, and a failed one rolls back | assumed | Nothing has exercised either. CI proves the download and its signature |
+| A rolled-back image isn't tried again | no | Not built: see [Updates and rollback](#updates-and-rollback) |
+| Setup ends when a device of the owner's has paired, with no one asking the page | verified, in unit tests | The setup page's server, run with stand-ins for Tailscale and Mayfly. The VM check marks setup done itself, so the real exit is still untried in QEMU |
+| An update at "3 a.m." is at the owner's 3 a.m. | no | It is 03:00 UTC: a Pond sets no time zone |
 
 ## Decisions
 
-Made on 2026-11-30.
+Made on 2026-11-30, and after where dated.
 
 | Question | Decision | Why |
 |---|---|---|
@@ -273,6 +284,9 @@ Made on 2026-11-30.
 | Does a Pond pair phones for making apps alone? | No, every device it pairs is the owner's | Its page is the owner's, at one address. The phone paired at setup already does all the owner can, so a lesser kind of device guarded nothing and made the owner choose between two buttons and two addresses |
 | A passkey for the owner's riskiest actions? | Not in the first version | The phone's lock screen covers the gap as the laptop's does today, and a dependency has to earn its place |
 | The image's name? | `ghcr.io/mayfly-labs/pond` | Short, and the organisation already says Mayfly |
+| Does a wrong setup code lock out the right one? (2026-12-01) | No | The code is 80 bits, so the lock stopped no guess and let any device on the home network keep the owner from setting up. Wrong codes are refused for a minute after five |
+| May the owner go on past a key that expires? (2026-12-01) | Yes, with a button that says what it costs | Setup waited for nothing if Tailscale's status never said the key was safe, and the owner knows their tailnet |
+| What does the container policy accept by default? (2026-12-01) | Nothing | bootc won't update otherwise. Mayfly's pulls keep an accepting policy in mayfly's home |
 
 ## Plan
 
@@ -280,5 +294,11 @@ Made on 2026-11-30.
 2. An image for x86_64 and aarch64: Fedora bootc 45, Tailscale, Avahi, firewalld, no SSH server, the `mayfly` user and Mayfly's pond shell, copied from its published image at a pinned digest. Done, and held to [`policy/`](../policy) for both. Booting it in QEMU on x86_64, in [`vm/`](../vm), passes in CI.
 3. CI building both architectures natively, on `ubuntu-24.04` and `ubuntu-24.04-arm`, and booting the x86_64 image. Done.
 4. The mayfly repo's changes. Done, and published as the signed image this repo pins: the shared controller, owner's devices and the recovery code, the owner page with the Pond's wording and settings, at the Pond's own address for every device of the owner's and fitted to a phone's screen, signing in to apps through any OpenID Connect provider the owner adds (Mayfly's `docs/design/sign-in-providers.md`), the pond shell, and its tests on Podman 6. Still to do: a version on the state, and restoring onto a new box.
-5. The setup page's real flow, checked by CI's VM up to the link Tailscale gives. Updates by day, switched to at 3 a.m. Signing with the owner's key, enforced at install. Done. Backups are still to do.
+5. The setup page's real flow, checked by CI's VM up to the link Tailscale gives, and ending by itself once the owner has paired. Updates downloaded by day and switched to at 03:00 UTC. Signing with the owner's key, enforced at install, with a container policy that refuses by default so bootc can update. Done, with the download of a signed update proved in CI's VM since 2026-12-01.
 6. The VM appliance, made and booted as VirtualBox would run it in CI, and attached to each release. Done. Then, on a Pi, the Pi disk image.
+7. Trust the update loop: CI boots a release that passes, and one that fails its health check, and sees the first stay and the second go back. A Pond remembers an image that failed, and doesn't stage it again. Then a beta channel that soaks before `stable` moves.
+8. Getting back in: the owner page warns while the key expires, and the setup page on the home network takes the recovery code when the box falls off the tailnet (`POST /recovery-works` in Mayfly). Before the first key expires, 180 days after a Pond is set up with expiry on.
+9. Backups and restore, with the version on Mayfly's state that an update's rollback needs.
+10. The Pond's time zone, from the owner's phone at setup, so updates switch at their night. The Pond section of the owner page: health, Tailscale, disk, updates with Update now, logs, restart.
+11. An aarch64 appliance for Macs with Apple Silicon, which gives the aarch64 image its first boot. Then the Pi disk image and `pond-flash`.
+12. Smaller, in any order: the setup page bound to the home network's interface alone; a check on units a package turns on under `usr/lib/systemd`, which `image.rego` doesn't read; a publish environment for the signing key, limited to `main`; clearing out the `ci-` tags; a label on Mayfly's image naming the Podman it was tested on, in place of reading its workflow; a sign-in with Headscale through `tailscale up --login-server`, so a Pond doesn't need Tailscale's service.

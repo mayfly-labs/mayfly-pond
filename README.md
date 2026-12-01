@@ -20,7 +20,7 @@ Mayfly Pond
 <p>
 <a href="https://en.wikipedia.org/wiki/Mayfly"><img alt="Habitat: fresh water" src="https://img.shields.io/badge/habitat-fresh%20water-2A1E3F?style=flat-square"></a>
 <img alt="Nymph stage: months to years" src="https://img.shields.io/badge/nymph%20stage-months%20to%20years-E2475E?style=flat-square">
-<img alt="Screen: none" src="https://img.shields.io/badge/screen-none-2A1E3F?style=flat-square">
+<img alt="Screen: optional" src="https://img.shields.io/badge/screen-optional-2A1E3F?style=flat-square">
 <img alt="SSH: nope" src="https://img.shields.io/badge/SSH-nope-E2475E?style=flat-square">
 </p>
 
@@ -39,15 +39,31 @@ The operating system's image builds for x86_64 and aarch64, with Mayfly in it, a
 
 ## Use it
 
-In VirtualBox or VMware, on a computer that stays on at home:
+You need a [Tailscale](https://tailscale.com) account with its app on your phone, and a computer that stays on at home, running VirtualBox or VMware, on Wi-Fi or Ethernet. The Pond asks for 2 CPUs, 4 GB of memory and a disk that grows to 64 GB as it fills.
 
 1. Download `pond.ova` from the [latest release](https://github.com/mayfly-labs/mayfly-pond/releases/latest), and import it.
-2. Set its network adapter to **Bridged**, so phones on the home network find `pond.local`, and start it.
-3. Scan the QR code on its screen with a phone on the same network, or open the address beside it, and follow the page: it joins the Pond to your tailnet and pairs your phone with Mayfly.
+2. Set its network adapter to **Bridged**, to the Wi-Fi or Ethernet your computer uses, so phones on the home network find `pond.local`, and start it.
+3. Scan the QR code on its screen with a phone on the same network, or open the address beside it, and follow the page: it joins the Pond to your tailnet, asks you to turn on HTTPS and turn off key expiry for the Pond in Tailscale's admin console, and pairs your phone with Mayfly. On Android, pause Tailscale until the Pond has joined.
+
+When the page says the Pond is ready, nothing on it listens on your home network any more, and the screen shows where Mayfly is on your tailnet and how the Pond is doing.
+
+**Updates.** A Pond follows the release channel `stable`. It looks for a new image three times a day, and switches to it at 03:00 UTC: the screen says when. Once an update has been downloaded, a power cut before then doesn't switch it. If the new image fails its health check three times, the Pond goes back to the one before.
+
+**If something looks wrong:**
+
+| What you see | What to do |
+|---|---|
+| The screen says it waits for the home network | Its network cable is out, or the adapter isn't Bridged. In VirtualBox, apply the network settings again, and pick the adapter your computer is online with |
+| `pond.local` doesn't open | Use the address on the screen instead. Some networks and VPNs don't pass `.local` names |
+| The setup page says your Pond isn't answering after your phone paired | Setup is over: the Pond closes the page itself. Open Mayfly from your phone |
+| Tailscale's key expiry was left on | A Pond signed out after 180 days can't be reached. Turn expiry off for it in Tailscale's admin console now, in Machines |
+| The Updates line on the screen is amber | It couldn't look for an update, or one waits for the night. It tries again by itself |
+
+A Pond installed from 0.1.0, 0.1.1 or 0.1.2 can't update itself: bootc refuses to update from a system whose container policy accepts everything by default, as theirs did. Import the next release instead.
 
 ## Build it and check it
 
-It needs Podman 5 or later with `overlay` storage, Node 24, [pixi](https://pixi.sh) and pre-commit. The VM needs `/dev/kvm`. Nothing needs root. CI runs all of it on every push, on the newest base Fedora has published, and again at night when the published image lacks a critical or important update Fedora has.
+It needs Podman 5 or later with `overlay` storage, Node 24, [pixi](https://pixi.sh), pre-commit and the [gh](https://cli.github.com) CLI signed in, which checks the attestation of the Mayfly image the Pond pins. The VM needs `/dev/kvm`. Nothing needs root. CI runs all of it on every push, on the newest base Fedora has published, and again at night when the published image lacks a critical or important update Fedora has.
 
 ```sh
 nvm use && npm ci
@@ -81,14 +97,14 @@ The image is safe only if it does what the design says and nothing else. So the 
 | Image, always: SELinux enforcing, and the firewall's default zone `pond`, which lets in `dhcpv6-client` alone | the same |
 | In a VM: the health check passes, and a pod is back after a reboot. Before setup, `pond.local` serves the setup page, which takes the right code and no other and offers Tailscale's sign-in, and only TCP 80 answers. Once setup is done nothing answers and `pond.local` no longer resolves, at once and after a reboot | [`vm/check.sh`](vm/check.sh), which scans every TCP port and the usual UDP ports from the Pond's network, over IPv4 and IPv6 |
 | As an appliance: it boots from a SATA disk with an Intel network card under BIOS, as VirtualBox runs it. With its network cable out, its screen says it waits for the home network and shows no code. With the cable in, it answers as `pond.local`, and its screen draws itself again with the setup address, its address on the home network, and a QR code that opens the setup page with a code it takes | [`vm/appliance.sh`](vm/appliance.sh), which keeps pictures of the screen, reads their words with `tesseract` and the QR code with `zbarimg`. `vm/check.sh` finds the address on the screen is the box's |
-| Updates: the box takes its image only when the owner's key signed it | the image's container policy, enforced at install, and held to it by `image.rego`. CI checks each signature with `cosign` |
+| Updates: the box takes its image only when the owner's key signed it, and nothing else from any registry. In a VM it downloads the signed image its channel names, as its timer does, and finds an image from another registry refused | the image's container policy, which refuses by default and takes the Pond's image only signed, enforced at install, and held to it by `image.rego`; [`vm/pond-check.sh`](vm/pond-check.sh). CI checks each signature with `cosign` |
 | No important or critical security update is pending | `dnf check-upgrade --security`, in the image, and each night in the published one |
-| The Pond's Podman is the one its Mayfly was tested on | `check-image` reads it from Mayfly's CI, at the commit the pinned Mayfly image was built from |
-| The policies do what they say | `opa test`: 51 tests |
-| The setup page and the screen do what they say | `npm test`: 23 tests |
+| The Mayfly it pins was built by Mayfly's own CI, and the Pond's Podman is the one it was tested on | `check-image` verifies the image's attestation with `gh attestation verify`, then reads the Podman from Mayfly's CI, at the commit the image was built from |
+| The policies do what they say | `opa test`: 53 tests |
+| The setup page and the screen do what they say | `npm test`: 38 tests, among them the setup page's server run on a port of its own |
 | Shell scripts, TypeScript, commit messages | shellcheck, `tsc` with `strict`, Conventional Commits, no assistant trailers |
 
-Not yet: nothing has booted on a Pi, and the aarch64 image is built and held to policy but has never booted. The build isn't reproducible, since its packages are the day's Fedora. Nobody has imported the appliance into VirtualBox or VMware themselves.
+Not yet: nothing has booted on a Pi, and the aarch64 image is built and held to policy but has never booted. The build isn't reproducible, since its packages are the day's Fedora. The owner has imported the appliance into VirtualBox on Windows and set it up, and nobody has into VMware. No update has ever been switched to and rolled back: CI proves the download and the signature, not the reboot into a new image, nor a failed one going back. A Pond doesn't yet remember an image that failed, so a bad release would be tried again each night until the next one. The Pond has no backups, and no way back in on the home network if its Tailscale key expires: see the [design](docs/design.md#plan).
 
 ## License
 
