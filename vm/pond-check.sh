@@ -88,9 +88,18 @@ spec:
 EOF
   [[ "$(pod_state)" == running ]] || failed "the pod isn't running"
   say "pod started"
-  # What a VM shows on its screen, for vm/check.sh to set the Pond up with from outside.
-  say "setup code $(cat /var/lib/pond/setup-code)"
-  grep --quiet --fixed-strings "http://pond.local/#$(cat /var/lib/pond/setup-code)" /etc/issue.d/pond.issue || failed "The screen doesn't show where to set the Pond up"
+  # What a VM shows on its screen, for vm/check.sh to set the Pond up with from outside: once the setup page answers, the code,
+  # at pond.local and at the box's own address on the home network, which vm/appliance.sh can't read off the screen's picture.
+  code="$(cat /var/lib/pond/setup-code)"
+  address="$(ip -4 -o address show scope global | awk '$2 !~ /^tailscale/ { sub("/.*", "", $4); print $4; exit }')"
+  say "setup code $code"
+  for _ in $(seq 60); do
+    grep --quiet --fixed-strings "http://pond.local/#$code" /etc/issue.d/pond.issue 2>/dev/null && break
+    sleep 1
+  done
+  grep --quiet --fixed-strings "http://pond.local/#$code" /etc/issue.d/pond.issue || failed "The screen doesn't show where to set the Pond up"
+  grep --quiet --fixed-strings "http://$address/#$code" /etc/issue.d/pond.issue || failed "The screen doesn't show the setup page at $address"
+  say "screen shows the setup page at pond.local and $address"
   listeners
   say "ready before setup"
   word scanned

@@ -6,7 +6,7 @@
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import { readFile, statfs, writeFile } from "node:fs/promises";
-import { request } from "node:http";
+import { request, type RequestOptions } from "node:http";
 import { promisify } from "node:util";
 import { diskCheck, healthCheck, homeAddress, logoOf, screen, tailscaleCheck, timeOfDay, updatesCheck, type BootcStatus, type Check, type View } from "./screen-view.mts";
 import { tailnetState, type Status as TailscaleStatus } from "./tailnet.mts";
@@ -26,9 +26,12 @@ const EVERY_MS = 10_000;
 async function view(): Promise<View> {
   const lan = homeAddress();
   if (!existsSync(DONE)) {
+    if (lan === null) return { setup: true, waiting: "network" };
+    // Up, as the Pond reaches it itself, with the firewall open to it: a phone on the home network reaches it at the address.
+    if (!(await answers({ host: "127.0.0.1", port: 80, path: "/" }))) return { setup: true, waiting: "page" };
     const code = (await readFile(CODE, "utf8")).trim();
     const url = `http://pond.local/#${code}`;
-    return { setup: true, url, lanUrl: lan === null ? null : `http://${lan}/#${code}`, qr: await qr(url) };
+    return { setup: true, waiting: false, url, lanUrl: `http://${lan}/#${code}`, qr: await qr(url) };
   }
   const status = JSON.parse((await output("tailscale", ["status", "--json"])) || "{}") as TailscaleStatus;
   const tailnet = tailnetState(status);
@@ -57,12 +60,17 @@ async function output(command: string, args: readonly string[]): Promise<string>
 
 async function mayflyAnswers(): Promise<boolean> {
   const uid = (await output("id", ["--user", "mayfly"])).trim();
+  return answers({ socketPath: `/run/user/${uid}/mayfly/control.sock`, path: "/healthz" });
+}
+
+/** Whether a page answers, all well, within a few seconds. */
+function answers(where: RequestOptions): Promise<boolean> {
   return new Promise((resolve) => {
-    const asked = request({ socketPath: `/run/user/${uid}/mayfly/control.sock`, path: "/healthz", timeout: 5000 }, (response) => {
+    const asked = request({ ...where, timeout: 5000 }, (response) => {
       response.resume();
       resolve(response.statusCode === 200);
     });
-    asked.on("timeout", () => asked.destroy(new Error("Mayfly didn't answer")));
+    asked.on("timeout", () => asked.destroy(new Error("No answer")));
     asked.on("error", () => resolve(false));
     asked.end();
   });

@@ -11,7 +11,9 @@ const CODE = "K7QM-2XRV-9PDW-T4HB";
 /** What a line shows, without its colours. */
 const shown = (text: string) => text.replaceAll(/\x1b\[[0-9;]*[A-Za-z]/g, "");
 
-const setup: View = { setup: true, url: `http://pond.local/#${CODE}`, lanUrl: `http://192.168.1.23/#${CODE}`, qr: QR };
+const setup: View = { setup: true, waiting: false, url: `http://pond.local/#${CODE}`, lanUrl: `http://192.168.1.23/#${CODE}`, qr: QR };
+const noNetwork: View = { setup: true, waiting: "network" };
+const starting: View = { setup: true, waiting: "page" };
 const status: View = {
   setup: false,
   page: "https://pond.tail1a2b.ts.net:38099/",
@@ -39,6 +41,16 @@ describe("the Pond's screen", () => {
     assert.match(text, /Scan with a phone on this network/);
   });
 
+  it("before setup, shows no code and no QR code until a phone on the home network could open the page, and says what it waits on", () => {
+    for (const view of [noNetwork, starting]) {
+      const text = shown(screen(view, logo));
+      assert.doesNotMatch(text, /Scan with|pond\.local\/#|[0-9A-Z]{4}-[0-9A-Z]{4}/);
+      for (const row of text.split("\n").slice(0, logo.length)) assert.ok([...row].length <= 40, `the logo alone, nothing beside it: ${row}`);
+    }
+    assert.match(shown(screen(noNetwork, logo)), /Waiting for the home network[^]*Bridged/);
+    assert.match(shown(screen(starting, logo)), /Starting the setup page/);
+  });
+
   it("after setup, shows where Mayfly is and how each part is doing, with a light for each, and never a setup code", () => {
     const text = screen(status, logo);
 
@@ -49,7 +61,7 @@ describe("the Pond's screen", () => {
   });
 
   it("starts with a clean screen, so the system's own greeting goes, and fits 80 columns", () => {
-    for (const view of [setup, status]) {
+    for (const view of [noNetwork, starting, setup, status]) {
       const text = screen(view, logo);
       assert.ok(text.startsWith("\x1b[2J\x1b[H"));
       for (const line of shown(text).split("\n")) assert.ok([...line].length <= 80, line);
@@ -57,7 +69,7 @@ describe("the Pond's screen", () => {
   });
 
   it("holds no backslash, which the console's agetty would read as one of its own escapes", () => {
-    assert.doesNotMatch(screen(setup, logo) + screen(status, logo), /\\/);
+    assert.doesNotMatch([noNetwork, starting, setup, status].map((view) => screen(view, logo)).join(""), /\\/);
   });
 });
 

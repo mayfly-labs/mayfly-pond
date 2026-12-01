@@ -80,12 +80,12 @@ The image is safe only if it does what the design says and nothing else. So the 
 | Image, never: an SSH server or another way in, `authorized_keys`, npm, pip, compilers, Docker, Kubernetes, sudo rules, kernel arguments, an unlocked account, a second root, files anyone can write, secrets in the environment | the same |
 | Image, always: SELinux enforcing, and the firewall's default zone `pond`, which lets in `dhcpv6-client` alone | the same |
 | In a VM: the health check passes, and a pod is back after a reboot. Before setup, `pond.local` serves the setup page, which takes the right code and no other and offers Tailscale's sign-in, and only TCP 80 answers. Once setup is done nothing answers and `pond.local` no longer resolves, at once and after a reboot | [`vm/check.sh`](vm/check.sh), which scans every TCP port and the usual UDP ports from the Pond's network, over IPv4 and IPv6 |
-| As an appliance: it boots from a SATA disk with an Intel network card under BIOS, as VirtualBox runs it, answers as `pond.local`, and shows the setup address on its screen, with a QR code that opens the setup page with a code it takes | [`vm/appliance.sh`](vm/appliance.sh), which keeps a picture of the screen and reads the QR code off it with `zbarimg` |
+| As an appliance: it boots from a SATA disk with an Intel network card under BIOS, as VirtualBox runs it. With its network cable out, its screen says it waits for the home network and shows no code. With the cable in, it answers as `pond.local`, and its screen draws itself again with the setup address, its address on the home network, and a QR code that opens the setup page with a code it takes | [`vm/appliance.sh`](vm/appliance.sh), which keeps pictures of the screen, reads their words with `tesseract` and the QR code with `zbarimg`. `vm/check.sh` finds the address on the screen is the box's |
 | Updates: the box takes its image only when the owner's key signed it | the image's container policy, enforced at install, and held to it by `image.rego`. CI checks each signature with `cosign` |
 | No important or critical security update is pending | `dnf check-upgrade --security`, in the image, and each night in the published one |
 | The Pond's Podman is the one its Mayfly was tested on | `check-image` reads it from Mayfly's CI, at the commit the pinned Mayfly image was built from |
 | The policies do what they say | `opa test`: 51 tests |
-| The setup page and the screen do what they say | `npm test`: 22 tests |
+| The setup page and the screen do what they say | `npm test`: 23 tests |
 | Shell scripts, TypeScript, commit messages | shellcheck, `tsc` with `strict`, Conventional Commits, no assistant trailers |
 
 Not yet: nothing has booted on a Pi, and the aarch64 image is built and held to policy but has never booted. The build isn't reproducible, since its packages are the day's Fedora. Nobody has imported the appliance into VirtualBox or VMware themselves.

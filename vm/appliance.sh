@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Makes out/pond.ova from out/appliance.qcow2, for VirtualBox and VMware to import, then boots its disk on the hardware
 # VirtualBox gives a guest: a PIIX chipset, BIOS, a SATA disk and an Intel network card, on a home network of its own.
-# It passes once pond.local answers with the setup page and the QR code on the VM's screen opens it with a code that works,
-# and keeps the screen in out/appliance-screen.ppm. Run it after vm/disk.sh --appliance.
+# It boots with the network cable out, and passes once the screen says it waits for the home network, then with the cable in,
+# pond.local answers with the setup page and the screen draws itself again with a QR code that opens it with a code that works.
+# It keeps both screens, in out/appliance-waiting.ppm and out/appliance-screen.ppm. Run it after vm/disk.sh --appliance.
 set -euo pipefail
 # shellcheck source=lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
@@ -98,19 +99,57 @@ ovf "$(stat --format %s ova/pond-disk1.vmdk)" "$(qemu-img info --output json app
 tar --create --format=ustar --file pond.ova --directory ova pond.ovf pond.mf pond-disk1.vmdk
 echo "out/pond.ova is $(du --human-readable pond.ova | cut --fields 1)"
 
+# Says something to QEMU's monitor.
+monitor() { printf '%s\n' "$@" | nc --send-only --unixsock /tmp/monitor; }
+
+# What the screen shows now, kept as a picture, and its words as tesseract reads them, run together: it reads words well, and
+# may read a space into one, or misread a digit.
+look() {
+  rm -f "$1"
+  monitor "screendump $1"
+  sleep 2
+  [[ -s "$1" ]] || die "QEMU didn't save the screen"
+  tesseract "$1" stdout 2>/dev/null | tr --delete '[:space:]'
+}
+
 home_network
 phone
-rm -f /tmp/monitor appliance.log
-echo "Booting its disk as VirtualBox would"
-# The disk as imported, its writes kept aside, so the appliance stays as it was made.
-qemu-system-x86_64 -machine pc,accel=kvm -cpu host -smp 2 -m 4096 -display none -vga std \
+rm -f /tmp/monitor appliance.log appliance-waiting.ppm appliance-screen.ppm
+echo "Booting its disk as VirtualBox would, with its network cable out"
+# The disk as imported, its writes kept aside, so the appliance stays as it was made. Paused at first, to take the cable out.
+qemu-system-x86_64 -S -machine pc,accel=kvm -cpu host -smp 2 -m 4096 -display none -vga std \
   -serial file:appliance.log -monitor unix:/tmp/monitor,server=on,wait=off \
   -device ahci,id=sata -drive if=none,id=disk,file=ova/pond-disk1.vmdk,format=vmdk,snapshot=on -device ide-hd,drive=disk,bus=sata.0 \
-  -netdev tap,id=lan,ifname=pond,script=no,downscript=no -device e1000,netdev=lan &
+  -netdev tap,id=lan,ifname=pond,script=no,downscript=no -device e1000,netdev=lan,id=nic &
 qemu=$!
-answered=false
+for _ in $(seq 50); do
+  [[ -S /tmp/monitor ]] && break
+  sleep 0.2
+done
+monitor "set_link nic off" "cont"
 # Its console is its screen, so the serial port has only the kernel's word: what it's waiting for goes in CI's log instead.
 follow appliance.log 'Linux version|Kernel panic|[Ee]rror' "$qemu"
+
+# With no network, the screen says it waits for the home network, and shows no code that would lead nowhere.
+waiting=false
+started=$SECONDS
+for waited in $(seq 60); do
+  (( waited % 6 == 0 )) && echo "  waiting for the screen to say it waits for the home network ($((SECONDS - started))s)"
+  words="$(look appliance-waiting.ppm)" || true
+  if [[ "$words" == *homenetwork* ]]; then
+    waiting=true
+    break
+  fi
+  kill -0 "$qemu" 2>/dev/null || die "QEMU stopped: see out/appliance.log"
+  sleep 5
+done
+$waiting || die "With its cable out, the screen never said it waits for the home network: tesseract read ${words:-nothing}, see out/appliance-waiting.ppm"
+zbarimg --quiet --raw appliance-waiting.ppm >/dev/null 2>&1 && die "With its cable out, the screen shows a QR code: see out/appliance-waiting.ppm"
+echo "with its cable out, the screen says it waits for the home network, and shows no code"
+monitor "set_link nic on"
+echo "Its cable in"
+
+answered=false
 for waited in $(seq 200); do
   (( waited % 10 == 0 )) && echo "  waiting for pond.local to answer ($((waited * 3))s)"
   if curl --silent --max-time 3 http://pond.local/ | grep --quiet '<title>Set up your Pond</title>'; then
@@ -122,12 +161,19 @@ for waited in $(seq 200); do
 done
 $answered || die "pond.local didn't answer with the setup page: see out/appliance.log"
 echo "pond.local answers with the setup page, on the hardware VirtualBox gives"
-echo "screendump appliance-screen.ppm" | nc --send-only --unixsock /tmp/monitor
-sleep 2
-[[ -s appliance-screen.ppm ]] || die "QEMU didn't save the screen"
+# The screen draws itself again, as the console's agetty is told to: the QR code, and the setup page at the box's address on
+# the home network too, which vm/check.sh finds is the right one.
+seen=""
+for _ in $(seq 20); do
+  words="$(look appliance-screen.ppm)"
+  seen="$(zbarimg --quiet --raw appliance-screen.ppm 2>/dev/null)" && break
+  sleep 3
+done
 echo "out/appliance-screen.ppm has what the screen shows"
 # What a phone's camera reads off the screen: the setup page's address, with a code the page takes.
-seen="$(zbarimg --quiet --raw appliance-screen.ppm)" || die "zbarimg found no QR code on the screen: see out/appliance-screen.ppm"
+[[ -n "$seen" ]] || die "Once its cable was in, the screen never showed a QR code: see out/appliance-screen.ppm"
+[[ "$words" == *pond.localdoesn* ]] || die "The screen doesn't show the setup page at its address on the home network: tesseract read $words"
+echo "the screen drew itself again once the cable was in, with the QR code and the box's address on the home network"
 [[ "$seen" =~ ^http://pond\.local/#([0-9A-HJKMNP-TV-Z]{4}(-[0-9A-HJKMNP-TV-Z]{4}){3})$ ]] || die "The screen's QR code says $seen, not where to set the Pond up"
 curl --fail --silent --show-error --data "{\"code\":\"${BASH_REMATCH[1]}\"}" http://pond.local/code | jq --exit-status .token >/dev/null \
   || die "The setup page didn't take the code from the screen's QR code"

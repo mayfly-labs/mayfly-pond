@@ -1,6 +1,6 @@
 // What the screen of a VM, or a Pi with one, shows above its login prompt, which no account on a Pond can use: Mayfly's logo
-// with a QR code beside it, then before setup, where to set the Pond up, and after it, where Mayfly is and how each part of
-// the Pond is doing. screen.mts gathers what it shows.
+// with a QR code beside it, then before setup, where to set the Pond up once a phone could open it, and after it, where Mayfly
+// is and how each part of the Pond is doing. screen.mts gathers what it shows.
 import { networkInterfaces } from "node:os";
 import { tailnetState, type Status as TailscaleStatus } from "./tailnet.mts";
 
@@ -13,9 +13,13 @@ export interface Check {
   readonly text: string;
 }
 
-/** What the screen shows: where to set the Pond up, or where Mayfly is and how each part of the Pond is doing. */
+/**
+ * What the screen shows: what setup waits on, the home network or its page, where to set the Pond up, or where Mayfly is and how
+ * each part of the Pond is doing. The setup code only once a phone on the home network could open the page it leads to.
+ */
 export type View =
-  | { readonly setup: true; readonly url: string; readonly lanUrl: string | null; readonly qr: string }
+  | { readonly setup: true; readonly waiting: "network" | "page" }
+  | { readonly setup: true; readonly waiting: false; readonly url: string; readonly lanUrl: string; readonly qr: string }
   | { readonly setup: false; readonly page: string | null; readonly qr: string | null; readonly checks: readonly Check[]; readonly lan: string | null };
 
 const ESC = "\x1b";
@@ -31,18 +35,33 @@ const BOLD = `${ESC}[1m`;
 
 /** The screen, from the top: the logo with the QR code beside it, then the words. */
 export function screen(view: View, logo: readonly string[]): string {
-  const right = view.setup ? [...lines(view.qr), `${QUIET}Scan with a phone on this network${RESET}`] : view.qr === null ? [] : [...lines(view.qr), `${QUIET}Scan with a phone on your tailnet${RESET}`];
+  const qr = !view.setup ? view.qr : view.waiting === false ? view.qr : null;
+  const right = qr === null ? [] : [...lines(qr), `${QUIET}Scan with a phone on ${view.setup ? "this network" : "your tailnet"}${RESET}`];
   const top = beside(logo, LOGO_COLUMNS, right);
-  const words = view.setup ? setupWords(view) : statusWords(view);
+  const words = !view.setup ? statusWords(view) : view.waiting === false ? setupWords(view) : waitingWords(view.waiting);
   return `${CLEAR}${[...top, "", ...words].join("\n")}\n\n`;
 }
 
-function setupWords({ url, lanUrl }: Extract<View, { setup: true }>): string[] {
+function setupWords({ url, lanUrl }: Extract<View, { waiting: false }>): string[] {
   return [
     `${BOLD}Set up this Pond${RESET} from a phone on the same network: scan the code, or open`,
     "",
     `    ${url}`,
-    ...(lanUrl === null ? [] : ["", `${QUIET}or, if pond.local doesn't open,${RESET}`, "", `    ${lanUrl}`]),
+    "",
+    `${QUIET}or, if pond.local doesn't open,${RESET}`,
+    "",
+    `    ${lanUrl}`,
+  ];
+}
+
+// The Pond has no address on the home network, or has one and its setup page is starting.
+function waitingWords(on: "network" | "page"): string[] {
+  if (on === "page") return [`${BOLD}Starting the setup page${RESET}, which shows here with its code once it answers`];
+  return [
+    `${BOLD}Waiting for the home network${RESET}, then this shows where to set the Pond up`,
+    "",
+    `${QUIET}If this stays, check the Pond's network cable. In VirtualBox or VMware, set its${RESET}`,
+    `${QUIET}network adapter to Bridged, to the Wi-Fi or Ethernet your computer uses.${RESET}`,
   ];
 }
 
