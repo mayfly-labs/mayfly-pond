@@ -86,7 +86,11 @@ jobs:
         run: podman tag "$(podman pull --quiet --arch amd64 "$IMAGE@$DIGEST")" localhost/pond
       - name: Make the appliance from it, and boot it as VirtualBox would
         if: steps.ci.outputs.found != 'true'
+        # With the VM's tools on the newest Fedora, as CI does: quay.io soon forgets the digest their Containerfile names.
         run: |
+          tag="$(awk '$1 == "FROM" { sub(/@.*/, "", $2); print $2 }' vm/Containerfile)"
+          POND_VM_BASE="$tag@sha256:$(skopeo inspect --raw "docker://$tag" | sha256sum | cut --delimiter=' ' --fields=1)"
+          export POND_VM_BASE
           vm/disk.sh --appliance
           vm/appliance.sh
       - name: Sum the appliance

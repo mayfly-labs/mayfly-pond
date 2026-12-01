@@ -64,17 +64,26 @@ jobs:
       packages: read
     outputs:
       base: ${{ steps.newest.outputs.base }}
+      tools: ${{ steps.newest.outputs.tools }}
       build: ${{ steps.build.outputs.build }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # One digest for every build in the run, so both architectures, the VM's image and the appliance's share a base.
+      # One digest for every build in the run, so both architectures, the VM's image and the appliance's share a base. The
+      # same for the VM's tools: quay.io rebuilds Fedora's images each morning, and soon can't serve the day before's digest,
+      # which the Containerfiles name.
       - name: Find the newest base Fedora has published
         id: newest
         run: |
-          tag="$(awk '$1 == "FROM" { sub(/@.*/, "", $2); print $2 }' os/Containerfile)"
-          base="$tag@sha256:$(skopeo inspect --raw "docker://$tag" | sha256sum | cut --delimiter=' ' --fields=1)"
-          echo "$base"
+          newest() {
+            local tag
+            tag="$(awk '$1 == "FROM" { sub(/@.*/, "", $2); print $2 }' "$1")"
+            echo "$tag@sha256:$(skopeo inspect --raw "docker://$tag" | sha256sum | cut --delimiter=' ' --fields=1)"
+          }
+          base="$(newest os/Containerfile)"
+          tools="$(newest vm/Containerfile)"
+          echo "$base, with the VM's tools on $tools"
           echo "base=$base" >>"$GITHUB_OUTPUT"
+          echo "tools=$tools" >>"$GITHUB_OUTPUT"
       - uses: prefix-dev/setup-pixi@9936258fee697aff89b3fed6ca1f80a382ef694e # v0.11.3
         if: github.event_name == 'schedule'
         with:
@@ -157,6 +166,8 @@ jobs:
     if: needs.base.outputs.build == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    env:
+      POND_VM_BASE: ${{ needs.base.outputs.tools }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: prefix-dev/setup-pixi@9936258fee697aff89b3fed6ca1f80a382ef694e # v0.11.3
@@ -201,6 +212,8 @@ jobs:
     if: needs.base.outputs.build == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    env:
+      POND_VM_BASE: ${{ needs.base.outputs.tools }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: prefix-dev/setup-pixi@9936258fee697aff89b3fed6ca1f80a382ef694e # v0.11.3

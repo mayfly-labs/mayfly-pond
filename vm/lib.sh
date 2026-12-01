@@ -12,10 +12,13 @@ ENTER_WITH=()
 
 inside() { [[ -e /run/.containerenv ]]; }
 
-# Runs the calling script again inside the container. It may set up a network of its own there, and nowhere else.
+# Runs the calling script again inside the container. It may set up a network of its own there, and nowhere else. On the
+# Fedora POND_VM_BASE names, when it names one, as CI does with the newest: quay.io soon forgets the Containerfile's.
 enter() {
+  local from=()
+  [[ -z "${POND_VM_BASE:-}" ]] || from=(--from "$POND_VM_BASE")
   mkdir -p "$OUT"
-  podman build --quiet --tag localhost/pond-vm "$VM" >/dev/null
+  podman build --quiet "${from[@]}" --tag localhost/pond-vm "$VM" >/dev/null
   exec podman run --rm --security-opt label=disable --device /dev/kvm --device /dev/net/tun \
     --cap-add NET_ADMIN,NET_RAW --sysctl net.ipv4.ip_forward=1 "${ENTER_WITH[@]}" \
     --volume "$VM:/vm:ro" --volume "$OUT:/out" localhost/pond-vm "/vm/$(basename "$0")" "$@"
