@@ -1,8 +1,8 @@
 [Unit]
 Description=Make the setup code and say where to set the Pond up
 ConditionPathExists=!/var/lib/pond/setup-done
-# Before the screen's login prompt, which shows what it writes for the screen.
-Before=pond-setup.service kmsconvt@tty1.service getty@tty1.service
+# Before the setup page, which takes it, and the screen, which shows it.
+Before=pond-setup.service pond-screen.service
 
 [Service]
 Type=oneshot

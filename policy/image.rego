@@ -26,6 +26,7 @@ enabled_by_the_pond := {
 	"system/greenboot-success.target.requires/greenboot-healthcheck.service",
 	"system/multi-user.target.wants/firewalld.service",
 	"system/multi-user.target.wants/greenboot-healthcheck.service",
+	"system/multi-user.target.wants/pond-screen.service",
 	"system/multi-user.target.wants/pond-setup.service",
 	"system/multi-user.target.wants/pond-tailscale.service",
 	"system/multi-user.target.wants/tailscaled.service",

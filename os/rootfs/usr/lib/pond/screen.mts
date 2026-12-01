@@ -1,0 +1,88 @@
+// Shows the Pond on its screen, above the console's login prompt: Mayfly's logo and what screen-view.mts makes of how the Pond
+// is doing, drawn again whenever that changes. Root runs it, as it reads what only root may: the setup code, Mayfly's socket
+// and the update the Pond waits on. It writes the screen where the console's agetty reads it, /etc/issue.d, which agetty prints
+// as it is, colours included, under kmscon, and has agetty print it again. It shows no secret but the setup code, which works
+// only before setup, from the home network.
+import { execFile } from "node:child_process";
+import { existsSync } from "node:fs";
+import { readFile, statfs, writeFile } from "node:fs/promises";
+import { request } from "node:http";
+import { promisify } from "node:util";
+import { diskCheck, healthCheck, homeAddress, logoOf, screen, tailscaleCheck, timeOfDay, updatesCheck, type BootcStatus, type Check, type View } from "./screen-view.mts";
+import { tailnetState, type Status as TailscaleStatus } from "./tailnet.mts";
+
+const run = promisify(execFile);
+
+// Where things are on the box.
+const CODE = "/var/lib/pond/setup-code";
+const DONE = "/var/lib/pond/setup-done";
+const ISSUE = "/etc/issue.d/pond.issue";
+const WELCOME = "/usr/lib/pond/welcome.ans";
+// Mayfly's own choice of port for its page, which nothing else on a Pond takes.
+const PAGE_PORT = 38099;
+const EVERY_MS = 10_000;
+
+/** Reads how the Pond is doing now. Each part that doesn't answer in time counts as on its way. */
+async function view(): Promise<View> {
+  const lan = homeAddress();
+  if (!existsSync(DONE)) {
+    const code = (await readFile(CODE, "utf8")).trim();
+    const url = `http://pond.local/#${code}`;
+    return { setup: true, url, lanUrl: lan === null ? null : `http://${lan}/#${code}`, qr: await qr(url) };
+  }
+  const status = JSON.parse((await output("tailscale", ["status", "--json"])) || "{}") as TailscaleStatus;
+  const tailnet = tailnetState(status);
+  const page = tailnet.joined ? `https://${tailnet.host}:${PAGE_PORT}/` : null;
+  const answering = await mayflyAnswers();
+  const disk = await statfs("/var");
+  const checks: Check[] = [
+    tailscaleCheck(status),
+    answering ? { name: "Mayfly", light: "ok", text: "answering" } : { name: "Mayfly", light: "bad", text: "not answering yet" },
+    healthCheck((await output("systemctl", ["show", "--property=ActiveState", "--value", "greenboot-healthcheck.service"])).trim()),
+    updatesCheck(JSON.parse((await output("bootc", ["status", "--format=json"])) || "{}") as BootcStatus, timeOfDay(await output("systemctl", ["show", "--property=NextElapseUSecRealtime", "--value", "pond-update-apply.timer"]))),
+    diskCheck(disk.bavail * disk.bsize, disk.blocks * disk.bsize),
+  ];
+  return { setup: false, page, qr: page === null ? null : await qr(page), checks, lan };
+}
+
+// In half blocks, light on the console's dark, with a margin of two modules. Medium error correction, for a camera.
+async function qr(text: string): Promise<string> {
+  return output("qrencode", ["--type=UTF8", "--margin=2", "--level=M", text]);
+}
+
+async function output(command: string, args: readonly string[]): Promise<string> {
+  const { stdout } = await run(command, [...args], { timeout: 10_000 }).catch((error: { stdout?: string }) => ({ stdout: error.stdout ?? "" }));
+  return stdout;
+}
+
+async function mayflyAnswers(): Promise<boolean> {
+  const uid = (await output("id", ["--user", "mayfly"])).trim();
+  return new Promise((resolve) => {
+    const asked = request({ socketPath: `/run/user/${uid}/mayfly/control.sock`, path: "/healthz", timeout: 5000 }, (response) => {
+      response.resume();
+      resolve(response.statusCode === 200);
+    });
+    asked.on("timeout", () => asked.destroy(new Error("Mayfly didn't answer")));
+    asked.on("error", () => resolve(false));
+    asked.end();
+  });
+}
+
+/** Draws the screen again whenever what it shows changes, and has the console's agetty print it again. */
+async function keepShowing(): Promise<void> {
+  const logo = logoOf(await readFile(WELCOME, "utf8"));
+  let shown: string | undefined;
+  for (;;) {
+    // Nothing new when it can't tell, rather than the screen before, which may be setup's, code and all.
+    const now = await view().then((current) => screen(current, logo), () => undefined);
+    // Setup takes its screen away once it's done, and the code with it.
+    if (now !== undefined && (now !== shown || !existsSync(ISSUE))) {
+      await writeFile(ISSUE, now, { mode: 0o644 });
+      await output("agetty", ["--reload"]);
+      shown = now;
+    }
+    await new Promise((resolve) => setTimeout(resolve, EVERY_MS));
+  }
+}
+
+await keepShowing();

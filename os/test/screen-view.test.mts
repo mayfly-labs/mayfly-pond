@@ -1,0 +1,100 @@
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { diskCheck, healthCheck, homeAddress, logoOf, screen, tailscaleCheck, timeOfDay, updatesCheck, type View } from "../rootfs/usr/lib/pond/screen-view.mts";
+
+const welcome = readFileSync(new URL("../rootfs/usr/lib/pond/welcome.ans", import.meta.url), "utf8");
+const logo = logoOf(welcome);
+const QR = Array.from({ length: 17 }, () => "█".repeat(33)).join("\n");
+const CODE = "K7QM-2XRV-9PDW-T4HB";
+
+/** What a line shows, without its colours. */
+const shown = (text: string) => text.replaceAll(/\x1b\[[0-9;]*[A-Za-z]/g, "");
+
+const setup: View = { setup: true, url: `http://pond.local/#${CODE}`, lanUrl: `http://192.168.1.23/#${CODE}`, qr: QR };
+const status: View = {
+  setup: false,
+  page: "https://pond.tail1a2b.ts.net:38099/",
+  qr: QR,
+  checks: [
+    { name: "Tailscale", light: "ok", text: "on your tailnet as pond.tail1a2b.ts.net" },
+    { name: "Mayfly", light: "bad", text: "not answering yet" },
+  ],
+  lan: "192.168.1.23",
+};
+
+describe("the Pond's screen", () => {
+  it("keeps the logo alone from the welcome's art, its colours kept, and every row as wide", () => {
+    assert.ok(logo.length >= 20);
+    for (const row of logo) assert.equal([...shown(row)].length, 40);
+    assert.match(logo[5] ?? "", /\x1b\[38;2;/);
+    assert.doesNotMatch(shown(logo.join("\n")), /Because every little app/);
+  });
+
+  it("before setup, shows where to set the Pond up, with the code, on pond.local and at its address on the home network", () => {
+    const text = shown(screen(setup, logo));
+
+    assert.ok(text.includes(`http://pond.local/#${CODE}`));
+    assert.ok(text.includes(`http://192.168.1.23/#${CODE}`));
+    assert.match(text, /Scan with a phone on this network/);
+  });
+
+  it("after setup, shows where Mayfly is and how each part is doing, with a light for each, and never a setup code", () => {
+    const text = screen(status, logo);
+
+    assert.ok(shown(text).includes("Mayfly is at https://pond.tail1a2b.ts.net:38099/"));
+    assert.match(shown(text), /● Tailscale {2}on your tailnet/);
+    assert.match(text, /\x1b\[38;2;248;113;113m●\x1b\[0m Mayfly/);
+    assert.doesNotMatch(text, /#[0-9A-Z]{4}-/);
+  });
+
+  it("starts with a clean screen, so the system's own greeting goes, and fits 80 columns", () => {
+    for (const view of [setup, status]) {
+      const text = screen(view, logo);
+      assert.ok(text.startsWith("\x1b[2J\x1b[H"));
+      for (const line of shown(text).split("\n")) assert.ok([...line].length <= 80, line);
+    }
+  });
+
+  it("holds no backslash, which the console's agetty would read as one of its own escapes", () => {
+    assert.doesNotMatch(screen(setup, logo) + screen(status, logo), /\\/);
+  });
+});
+
+describe("how each part of the Pond is doing", () => {
+  it("says Tailscale is on, signed out or starting, and never names the owner's account", () => {
+    const running = { BackendState: "Running", Self: { DNSName: "pond.tail1a2b.ts.net.", UserID: 1 }, User: { "1": { LoginName: "you@example.com" } }, CertDomains: ["pond.tail1a2b.ts.net"] };
+
+    assert.deepEqual(tailscaleCheck(running), { name: "Tailscale", light: "ok", text: "on your tailnet as pond.tail1a2b.ts.net" });
+    assert.equal(tailscaleCheck({ BackendState: "NeedsLogin" }).light, "bad");
+    assert.equal(tailscaleCheck({ BackendState: "Starting" }).light, "wait");
+  });
+
+  it("says how this boot's health check went", () => {
+    assert.equal(healthCheck("active").light, "ok");
+    assert.equal(healthCheck("failed").light, "bad");
+    assert.equal(healthCheck("activating").light, "wait");
+  });
+
+  it("names the channel and when its image was built, and an update that waits for the night", () => {
+    const booted = { status: { booted: { image: { image: { image: "ghcr.io/mayfly-labs/pond:stable" }, timestamp: "2026-11-30T20:01:02Z" } }, staged: null } };
+
+    assert.deepEqual(updatesCheck(booted, null), { name: "Updates", light: "ok", text: "stable, built 2026-11-30" });
+    assert.deepEqual(updatesCheck({ status: { ...booted.status, staged: {} } }, "03:00 UTC"), { name: "Updates", light: "wait", text: "stable, built 2026-11-30 · an update waits for 03:00 UTC" });
+    assert.equal(timeOfDay("Wed 2026-12-02 03:00:00 UTC"), "03:00 UTC");
+    assert.equal(timeOfDay("n/a"), null);
+  });
+
+  it("warns as the disk fills", () => {
+    assert.deepEqual(diskCheck(27e9, 32e9), { name: "Disk", light: "ok", text: "27 GB free of 32 GB" });
+    assert.equal(diskCheck(4e9, 32e9).light, "wait");
+    assert.equal(diskCheck(1e9, 32e9).light, "bad");
+  });
+
+  it("finds the address on the home network, not loopback's or Tailscale's", () => {
+    const address = (address: string, internal = false) => ({ address, family: "IPv4" as const, internal, netmask: "", mac: "", cidr: null });
+
+    assert.equal(homeAddress({ lo: [address("127.0.0.1", true)], tailscale0: [address("100.64.0.1")], enp0s3: [address("192.168.1.23")] }), "192.168.1.23");
+    assert.equal(homeAddress({ lo: [address("127.0.0.1", true)] }), null);
+  });
+});

@@ -1,0 +1,25 @@
+[Unit]
+Description=Show on the screen where to set the Pond up, or where Mayfly is and how the Pond is doing
+# The setup code first, which the screen shows until setup is done. The console's login prompt draws the screen again
+# whenever it changes, so it needn't wait for this.
+After=pond-setup-code.service
+
+[Service]
+ExecStart=/usr/bin/node-24 /usr/lib/pond/screen.mts
+Restart=always
+RestartSec=10
+# Root, to read the setup code, Mayfly's socket and bootc's status. It changes nothing but the screen's file, in /etc/issue.d,
+# which systemd makes for it on a new box. Not NoNewPrivileges: the commands it reads from, bootc among them, may enter SELinux
+# domains of their own.
+ConfigurationDirectory=issue.d
+ConfigurationDirectoryMode=0755
+ProtectSystem=full
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_INET AF_INET6
+
+[Install]
+WantedBy=multi-user.target

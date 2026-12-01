@@ -85,7 +85,7 @@ The image is safe only if it does what the design says and nothing else. So the 
 | No important or critical security update is pending | `dnf check-upgrade --security`, in the image, and each night in the published one |
 | The Pond's Podman is the one its Mayfly was tested on | `check-image` reads it from Mayfly's CI, at the commit the pinned Mayfly image was built from |
 | The policies do what they say | `opa test`: 51 tests |
-| The setup page does what it says | `npm test`: 12 tests |
+| The setup page and the screen do what they say | `npm test`: 22 tests |
 | Shell scripts, TypeScript, commit messages | shellcheck, `tsc` with `strict`, Conventional Commits, no assistant trailers |
 
 Not yet: nothing has booted on a Pi, and the aarch64 image is built and held to policy but has never booted. The build isn't reproducible, since its packages are the day's Fedora. Nobody has imported the appliance into VirtualBox or VMware themselves.
