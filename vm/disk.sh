@@ -17,9 +17,11 @@ readonly IMAGE="${1:-localhost/pond}"
 # Systemd writes to the last console, where the setup code shows: the screen of a VM someone looks at, or the serial port
 # CI reads its checks from. The kernel writes to both.
 if $appliance; then
-  readonly DISK=appliance.qcow2 CONSOLES="--karg console=ttyS0 --karg console=tty0"
+  # The appliance's disk is the owner's too: it holds their apps' data, and the VMDK stores only what's been written, so a roomy
+  # disk costs nothing to download or to import. The CI's own is small, to be quick.
+  readonly DISK=appliance.qcow2 DISK_SIZE=64G CONSOLES="--karg console=ttyS0 --karg console=tty0"
 else
-  readonly DISK=pond.qcow2 CONSOLES="--karg console=ttyS0"
+  readonly DISK=pond.qcow2 DISK_SIZE=16G CONSOLES="--karg console=ttyS0"
 fi
 # Where a Pond will look for its updates, which the install writes into the disk, with the image's policy to check them by.
 readonly UPDATES="ghcr.io/mayfly-labs/pond:stable"
@@ -73,7 +75,7 @@ echo "Fetching Fedora CoreOS"
 base="$(coreos)"
 qemu-img create -q -f qcow2 -b "$base" -F qcow2 installer.qcow2 30G
 rm -f "$DISK"
-qemu-img create -q -f qcow2 "$DISK" 16G
+qemu-img create -q -f qcow2 "$DISK" "$DISK_SIZE"
 jq --null-input --arg unit "$(installer)" \
   '{ignition: {version: "3.4.0"}, systemd: {units: [{name: "pond-install.service", enabled: true, contents: $unit}]}}' >installer.ign
 
