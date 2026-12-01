@@ -130,15 +130,18 @@ export interface BootcStatus {
 
 /**
  * Which channel the Pond follows, when the image it runs was built, and whether an update waits to be switched to. Not bootc's
- * version, which is the version of Fedora's image the Pond's is built on.
+ * version, which is the version of Fedora's image the Pond's is built on. `lastLook` is how systemd says the last look for an
+ * update ended: "success", or why it failed. Not "up to date" when the Pond can't tell, or its last look found nothing out.
  */
-export function updatesCheck(bootc: BootcStatus, switchesAt: string | null): Check {
+export function updatesCheck(bootc: BootcStatus, switchesAt: string | null, lastLook = "success"): Check {
   const booted = bootc.status?.booted?.image;
   const channel = booted?.image?.image?.split(":").at(-1) ?? "";
   const built = booted?.timestamp?.slice(0, 10);
   const running = [channel, built === undefined ? "" : `built ${built}`].filter((part) => part !== "").join(", ");
   if (bootc.status?.staged) return { name: "Updates", light: "wait", text: `${running} · an update waits${switchesAt === null ? "" : ` for ${switchesAt}`}` };
-  return { name: "Updates", light: "ok", text: running === "" ? "up to date" : running };
+  if (running === "") return { name: "Updates", light: "wait", text: "waiting to hear what image this is" };
+  if (lastLook !== "success") return { name: "Updates", light: "wait", text: `${running} · the last look for an update failed, so it tries again` };
+  return { name: "Updates", light: "ok", text: running };
 }
 
 /** The time of day a timer next goes off, with its zone, from systemd's way of saying it: "Wed 2026-12-02 03:00:00 UTC". */

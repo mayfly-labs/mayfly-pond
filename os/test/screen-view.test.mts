@@ -94,6 +94,15 @@ describe("how each part of the Pond is doing", () => {
     assert.deepEqual(updatesCheck(booted, null), { name: "Updates", light: "ok", text: "stable, built 2026-11-30" });
     assert.deepEqual(updatesCheck({ status: { ...booted.status, staged: {} } }, "03:00 UTC"), { name: "Updates", light: "wait", text: "stable, built 2026-11-30 · an update waits for 03:00 UTC" });
     assert.equal(timeOfDay("Wed 2026-12-02 03:00:00 UTC"), "03:00 UTC");
+  });
+
+  it("doesn't say the Pond is up to date when it can't tell what it runs, or its last look for an update failed", () => {
+    const booted = { status: { booted: { image: { image: { image: "ghcr.io/mayfly-labs/pond:stable" }, timestamp: "2026-11-30T20:01:02Z" } }, staged: null } };
+
+    assert.equal(updatesCheck({}, null).light, "wait");
+    assert.equal(updatesCheck(booted, null, "exit-code").light, "wait");
+    assert.match(updatesCheck(booted, null, "exit-code").text, /the last look for an update failed/);
+    assert.equal(updatesCheck(booted, null, "success").light, "ok");
     assert.equal(timeOfDay("n/a"), null);
   });
 

@@ -42,7 +42,11 @@ async function view(): Promise<View> {
     tailscaleCheck(status),
     answering ? { name: "Mayfly", light: "ok", text: "answering" } : { name: "Mayfly", light: "bad", text: "not answering yet" },
     healthCheck((await output("systemctl", ["show", "--property=ActiveState", "--value", "greenboot-healthcheck.service"])).trim()),
-    updatesCheck(JSON.parse((await output("bootc", ["status", "--format=json"])) || "{}") as BootcStatus, timeOfDay(await output("systemctl", ["show", "--property=NextElapseUSecRealtime", "--value", "pond-update-apply.timer"]))),
+    updatesCheck(
+      JSON.parse((await output("bootc", ["status", "--format=json"])) || "{}") as BootcStatus,
+      timeOfDay(await output("systemctl", ["show", "--property=NextElapseUSecRealtime", "--value", "pond-update-apply.timer"])),
+      (await output("systemctl", ["show", "--property=Result", "--value", "pond-update-download.service"])).trim() || "success",
+    ),
     diskCheck(disk.bavail * disk.bsize, disk.blocks * disk.bsize),
   ];
   return { setup: false, page, qr: page === null ? null : await qr(page), checks, lan };

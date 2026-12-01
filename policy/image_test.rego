@@ -55,7 +55,7 @@ good := {
 }
 
 signed_policy := json.marshal({
-	"default": [{"type": "insecureAcceptAnything"}],
+	"default": [{"type": "reject"}],
 	"transports": {"docker": {"ghcr.io/mayfly-labs/pond": [{"type": "sigstoreSigned", "keyPaths": ["/etc/pki/containers/pond.pub"], "signedIdentity": {"type": "matchRepository"}}]}},
 })
 
@@ -212,12 +212,33 @@ test_kernel_arguments_are_refused if {
 
 test_updates_are_taken_only_signed_with_the_boxs_key if {
 	every text in [
-		json.marshal({"default": [{"type": "insecureAcceptAnything"}]}),
-		json.marshal({"transports": {"docker": {"ghcr.io/mayfly-labs/pond": [{"type": "insecureAcceptAnything"}]}}}),
-		json.marshal({"transports": {"docker": {"ghcr.io/mayfly-labs/pond": [{"type": "sigstoreSigned", "keyPaths": ["/tmp/someone.pub"]}]}}}),
-		json.marshal({"transports": {"docker": {"ghcr.io/mayfly-labs/pond": [{"type": "sigstoreSigned", "keyPaths": ["/etc/pki/containers/pond.pub"]}, {"type": "insecureAcceptAnything"}]}}}),
+		json.marshal({"default": [{"type": "reject"}], "transports": {"docker": {"ghcr.io/mayfly-labs/pond": [{"type": "insecureAcceptAnything"}]}}}),
+		json.marshal({"default": [{"type": "reject"}], "transports": {"docker": {"ghcr.io/mayfly-labs/pond": [{"type": "sigstoreSigned", "keyPaths": ["/tmp/someone.pub"]}]}}}),
+		json.marshal({"default": [{"type": "reject"}], "transports": {"docker": {"ghcr.io/mayfly-labs/pond": [{"type": "sigstoreSigned", "keyPaths": ["/etc/pki/containers/pond.pub"]}, {"type": "insecureAcceptAnything"}]}}}),
+		json.marshal({"default": [{"type": "reject"}]}),
 		"",
 	] {
+		refuses(with_text("etc/containers/policy.json", text))
+	}
+}
+
+# bootc refuses to update from a system that accepts anything by default, even when its own image is signed.
+test_the_policy_refuses_by_default if {
+	signed := {"ghcr.io/mayfly-labs/pond": [{"type": "sigstoreSigned", "keyPaths": ["/etc/pki/containers/pond.pub"], "signedIdentity": {"type": "matchRepository"}}]}
+	every fallback in [
+		[{"type": "insecureAcceptAnything"}],
+		[{"type": "insecureAcceptAnything"}, {"type": "insecureAcceptAnything"}],
+		[{"type": "reject"}, {"type": "insecureAcceptAnything"}],
+		[],
+	] {
+		text := json.marshal({"default": fallback, "transports": {"docker": signed}})
+		refuses(with_text("etc/containers/policy.json", text))
+	}
+	count(image.deny) > 0 with input as with_text("etc/containers/policy.json", json.marshal({"transports": {"docker": signed}}))
+}
+
+test_a_policy_without_rules_is_refused if {
+	every text in ["{}", "[]", "null"] {
 		refuses(with_text("etc/containers/policy.json", text))
 	}
 }

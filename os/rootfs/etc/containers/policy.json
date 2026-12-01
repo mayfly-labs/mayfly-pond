@@ -1,5 +1,5 @@
 {
-  "default": [{ "type": "insecureAcceptAnything" }],
+  "default": [{ "type": "reject" }],
   "transports": {
     "docker": {
       "ghcr.io/mayfly-labs/pond": [
@@ -9,7 +9,6 @@
           "signedIdentity": { "type": "matchRepository" }
         }
       ]
-    },
-    "docker-daemon": { "": [{ "type": "insecureAcceptAnything" }] }
+    }
   }
 }

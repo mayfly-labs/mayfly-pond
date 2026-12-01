@@ -134,8 +134,13 @@ said "selinux"
 said "ssh server"
 said "updates"
 
-step "Before setup, pond.local answers with the setup page"
+step "Updates: a signed image downloads, and no other registry's is taken"
 await "pod started" 420
+await "updates checked" 900
+said "update downloaded"
+said "images from other registries"
+
+step "Before setup, pond.local answers with the setup page"
 await "ready before setup"
 ipv4="$(getent ahostsv4 pond.local | awk 'NR == 1 { print $1 }')"
 [[ -n "$ipv4" ]] || die "pond.local didn't resolve"

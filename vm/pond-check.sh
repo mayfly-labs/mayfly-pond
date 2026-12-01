@@ -61,6 +61,21 @@ network_after_firewall() {
   say "network up after the firewall"
 }
 
+# The Pond's update, as its timer does it: download the image its channel names, and don't switch to it. Then an image from
+# anywhere else, which the container policy refuses before it fetches a layer.
+updates_work() {
+  local downloaded refused
+  downloaded="$(timeout 900 bootc upgrade --download-only 2>&1)" || failed "bootc couldn't download the signed image its channel names: ${downloaded: -400}"
+  say "update downloaded, signed with the Pond's key: $(tail --lines 1 <<<"$downloaded")"
+  # Nothing is switched to or kept: a download-only image isn't applied on reboot.
+  if refused="$(timeout 300 podman pull quay.io/fedora/fedora-bootc:45 2>&1)"; then
+    failed "the container policy took an image from another registry"
+  fi
+  [[ "$refused" == *rejected* ]] || failed "the container policy didn't refuse an image from another registry: ${refused: -300}"
+  say "images from other registries are refused"
+  say "updates checked"
+}
+
 mkdir --parents "$STATE"
 health_check
 network_after_firewall
@@ -88,6 +103,10 @@ spec:
 EOF
   [[ "$(pod_state)" == running ]] || failed "the pod isn't running"
   say "pod started"
+  # What a Pond's updates need, which nothing else here has tried: bootc takes the image its channel names, signed with the key
+  # the Pond carries, and the policy refuses every other registry's image. bootc won't update at all from a system whose policy
+  # accepts anything by default, so this fails if the default ever does again.
+  updates_work
   # What a VM shows on its screen, for vm/check.sh to set the Pond up with from outside: once the setup page answers, the code,
   # at pond.local and at the box's own address on the home network, which vm/appliance.sh can't read off the screen's picture.
   code="$(cat /var/lib/pond/setup-code)"
