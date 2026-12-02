@@ -22,6 +22,8 @@ units := array.concat(
 	),
 )
 
+packaged := [link(concat("", ["usr/lib/systemd/", unit]), "../unit") | some unit in image.turned_on_by_packages]
+
 privileged := [file(path, 2541) | some path in image.setid_files] # 0o4755
 
 ours := [file("usr/lib/pond/setup.mts", 420), file("usr/lib/mayfly/mayfly-pond.mjs", 420), file("usr/lib/mayfly/images.json", 420), file(image.zone_file, 420)]
@@ -39,7 +41,7 @@ good := {
 		},
 	},
 	"size": 2200000000,
-	"files": array.concat(units, array.concat(privileged, ours)),
+	"files": array.concat(units, array.concat(privileged, array.concat(ours, packaged))),
 	"packages": {"added": sort(image.added_packages), "removed": sort(image.removed_packages)},
 	"capabilities": sort(image.capabilities),
 	"text": {
@@ -178,6 +180,13 @@ test_the_shell_is_not_turned_on_by_the_image if {
 
 test_the_mayfly_in_the_image_lists_the_images_it_pins if {
 	refuses(without_file("usr/lib/mayfly/images.json"))
+}
+
+test_units_a_package_turns_on_are_exactly_the_expected if {
+	every folder in ["system/multi-user.target.wants", "system/sockets.target.requires", "user/default.target.upholds"] {
+		refuses(with_file(link(concat("", ["usr/lib/systemd/", folder, "/new.service"]), "../new.service")))
+	}
+	refuses(without_file("usr/lib/systemd/system/multi-user.target.wants/getty.target"))
 }
 
 test_authorized_keys_are_refused if {

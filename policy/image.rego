@@ -110,6 +110,112 @@ enabled_by_fedora := {
 	"user/timers.target.wants/systemd-tmpfiles-clean.timer",
 }
 
+# What packages turn on of themselves, by links under usr/lib/systemd, which no systemctl command made and the lists above
+# don't see. All are Fedora's, its initrd's included: a package that brings another fails until someone has read it.
+turned_on_by_packages := {
+	"system/factory-reset.target.wants/systemd-factory-reset-request.service",
+	"system/factory-reset.target.wants/systemd-pcrphase-factory-reset.service",
+	"system/initrd-root-device.target.wants/remote-cryptsetup.target",
+	"system/initrd-root-device.target.wants/remote-integritysetup.target",
+	"system/initrd-root-device.target.wants/remote-veritysetup.target",
+	"system/initrd-root-fs.target.wants/systemd-repart.service",
+	"system/initrd.target.wants/dracut-cmdline.service",
+	"system/initrd.target.wants/dracut-initqueue.service",
+	"system/initrd.target.wants/dracut-mount.service",
+	"system/initrd.target.wants/dracut-pre-mount.service",
+	"system/initrd.target.wants/dracut-pre-pivot.service",
+	"system/initrd.target.wants/dracut-pre-trigger.service",
+	"system/initrd.target.wants/dracut-pre-udev.service",
+	"system/initrd.target.wants/systemd-battery-check.service",
+	"system/initrd.target.wants/systemd-bsod.service",
+	"system/initrd.target.wants/systemd-confext-initrd.service",
+	"system/initrd.target.wants/systemd-cryptenroll-firstboot.service",
+	"system/initrd.target.wants/systemd-pcrphase-initrd.service",
+	"system/initrd.target.wants/systemd-sysext-initrd.service",
+	"system/local-fs.target.wants/bootc-generic-growpart.service",
+	"system/local-fs.target.wants/tmp.mount",
+	"system/multi-user.target.wants/getty.target",
+	"system/multi-user.target.wants/rpm-ostree-fix-shadow-mode.service",
+	"system/multi-user.target.wants/systemd-ask-password-wall.path",
+	"system/multi-user.target.wants/systemd-logind.service",
+	"system/multi-user.target.wants/systemd-user-sessions.service",
+	"system/sockets.target.wants/systemd-ask-password.socket",
+	"system/sockets.target.wants/systemd-bootctl.socket",
+	"system/sockets.target.wants/systemd-coredump.socket",
+	"system/sockets.target.wants/systemd-creds.socket",
+	"system/sockets.target.wants/systemd-cryptenroll.socket",
+	"system/sockets.target.wants/systemd-factory-reset.socket",
+	"system/sockets.target.wants/systemd-hostnamed.socket",
+	"system/sockets.target.wants/systemd-journalctl.socket",
+	"system/sockets.target.wants/systemd-journald-dev-log.socket",
+	"system/sockets.target.wants/systemd-journald.socket",
+	"system/sockets.target.wants/systemd-logind-varlink.socket",
+	"system/sockets.target.wants/systemd-mute-console.socket",
+	"system/sockets.target.wants/systemd-pcrextend.socket",
+	"system/sockets.target.wants/systemd-pcrlock.socket",
+	"system/sockets.target.wants/systemd-repart.socket",
+	"system/sockets.target.wants/systemd-storage-block.socket",
+	"system/sockets.target.wants/systemd-storage-fs.socket",
+	"system/sockets.target.wants/systemd-sysext.socket",
+	"system/sockets.target.wants/systemd-sysinstall.socket",
+	"system/sockets.target.wants/systemd-sysupdate.socket",
+	"system/sockets.target.wants/systemd-udevd-kernel.socket",
+	"system/sockets.target.wants/systemd-udevd-varlink.socket",
+	"system/storage-target-mode.target.wants/systemd-pcrphase-storage-target-mode.service",
+	"system/sysinit.target.wants/atomic-update-ca-trust.service",
+	"system/sysinit.target.wants/clonesetup.target",
+	"system/sysinit.target.wants/cryptsetup.target",
+	"system/sysinit.target.wants/dev-hugepages.mount",
+	"system/sysinit.target.wants/dev-mqueue.mount",
+	"system/sysinit.target.wants/dracut-shutdown.service",
+	"system/sysinit.target.wants/imports.target",
+	"system/sysinit.target.wants/integritysetup.target",
+	"system/sysinit.target.wants/kmod-static-nodes.service",
+	"system/sysinit.target.wants/ldconfig.service",
+	"system/sysinit.target.wants/proc-sys-fs-binfmt_misc.automount",
+	"system/sysinit.target.wants/sys-fs-fuse-connections.mount",
+	"system/sysinit.target.wants/sys-kernel-config.mount",
+	"system/sysinit.target.wants/sys-kernel-debug.mount",
+	"system/sysinit.target.wants/sys-kernel-tracing.mount",
+	"system/sysinit.target.wants/systemd-ask-password-console.path",
+	"system/sysinit.target.wants/systemd-binfmt.service",
+	"system/sysinit.target.wants/systemd-boot-random-seed.service",
+	"system/sysinit.target.wants/systemd-hibernate-clear.service",
+	"system/sysinit.target.wants/systemd-hwdb-update.service",
+	"system/sysinit.target.wants/systemd-journal-catalog-update.service",
+	"system/sysinit.target.wants/systemd-journal-flush.service",
+	"system/sysinit.target.wants/systemd-journald.service",
+	"system/sysinit.target.wants/systemd-machine-id-commit.service",
+	"system/sysinit.target.wants/systemd-modules-load.service",
+	"system/sysinit.target.wants/systemd-pcrmachine.service",
+	"system/sysinit.target.wants/systemd-pcrnvdone.service",
+	"system/sysinit.target.wants/systemd-pcrosseparator.service",
+	"system/sysinit.target.wants/systemd-pcrphase-sysinit.service",
+	"system/sysinit.target.wants/systemd-pcrphase.service",
+	"system/sysinit.target.wants/systemd-pcrproduct.service",
+	"system/sysinit.target.wants/systemd-random-seed.service",
+	"system/sysinit.target.wants/systemd-repart.service",
+	"system/sysinit.target.wants/systemd-sysctl.service",
+	"system/sysinit.target.wants/systemd-sysusers.service",
+	"system/sysinit.target.wants/systemd-tmpfiles-setup-dev-early.service",
+	"system/sysinit.target.wants/systemd-tmpfiles-setup-dev.service",
+	"system/sysinit.target.wants/systemd-tmpfiles-setup.service",
+	"system/sysinit.target.wants/systemd-tpm2-setup-early.service",
+	"system/sysinit.target.wants/systemd-tpm2-setup.service",
+	"system/sysinit.target.wants/systemd-udev-trigger.service",
+	"system/sysinit.target.wants/systemd-udevd.service",
+	"system/sysinit.target.wants/systemd-update-done.service",
+	"system/sysinit.target.wants/systemd-update-utmp.service",
+	"system/sysinit.target.wants/veritysetup.target",
+	"system/system-install.target.wants/systemd-sysinstall.service",
+	"system/system-update-pre.target.wants/systemd-coredump.socket",
+	"system/system-update.target.wants/dnf5-offline-transaction.service",
+	"system/timers.target.wants/systemd-tmpfiles-clean.timer",
+	"user/sockets.target.wants/systemd-ask-password.socket",
+	"user/sockets.target.wants/systemd-journalctl.socket",
+	"user/sockets.target.wants/systemd-storage-fs.socket",
+}
+
 masked_units := {"system/bootc-fetch-apply-updates.timer"}
 
 # Other names units answer to, such as the ones D-Bus starts them by. All are Fedora's but the firewall's.
@@ -317,6 +423,16 @@ deny contains msg if {
 }
 
 deny contains msg if {
+	some unit in static - turned_on_by_packages
+	msg := sprintf("unit %s is turned on by a package under usr/lib, and isn't one the Pond expects", [unit])
+}
+
+deny contains msg if {
+	some unit in turned_on_by_packages - static
+	msg := sprintf("unit %s, which a package turned on under usr/lib, no longer is: update the list", [unit])
+}
+
+deny contains msg if {
 	masked != masked_units
 	msg := sprintf("the masked units must be %v, not %v", [masked_units, masked])
 }
@@ -477,6 +593,13 @@ enabled := {path | some path, _ in unit_links; in_a_wants_folder(path)}
 masked := {path | some path, target in unit_links; target == "/dev/null"}
 
 aliases := {path: target | some path, target in unit_links; not in_a_wants_folder(path); target != "/dev/null"}
+
+# Links under the .wants, .requires and .upholds folders of usr/lib/systemd, by their path from usr/lib/systemd.
+static := {path |
+	some file in input.files
+	regex.match(`^usr/lib/systemd/(system|user)/[^/]+\.(wants|requires|upholds)/[^/]+$`, file.path)
+	path := trim_prefix(file.path, "usr/lib/systemd/")
+}
 
 # The image keeps a second copy of every file in its ostree repository, under sysroot.
 setid_found := {file.path |

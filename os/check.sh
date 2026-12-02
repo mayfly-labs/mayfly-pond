@@ -27,8 +27,6 @@ podman build --quiet --from "$base" \
 
 step "The image follows policy"
 node "$ROOT/policy/image-facts.ts" "$IMAGE" "$base" >"$work/facts.json"
-# For writing image.rego's list of them: the units packages turn on under usr/lib, which the policy is yet to pin.
-node --eval 'for (const f of JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")).files) if (/^usr\/lib\/systemd\/(system|user)\/[^/]+\.(wants|requires|upholds)\/[^/]+$/.test(f.path)) console.log("STATIC " + f.path.slice("usr/lib/systemd/".length))' "$work/facts.json"
 conftest test --namespace image --policy "$ROOT/policy" "$work/facts.json"
 
 # Fedora publishes a fix as a package before it rebuilds the base with it. Until then this fails: try again the next day.

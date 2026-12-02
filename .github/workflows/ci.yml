@@ -144,8 +144,6 @@ jobs:
           locked: true
           cache: true
       - uses: ./.github/actions/setup-podman
-      - name: Say whether this runner can run VMs
-        run: ls -l /dev/kvm 2>&1 || true
       - name: Build the image and prove it meets policy
         env:
           POND_BASE: ${{ needs.base.outputs.base }}
