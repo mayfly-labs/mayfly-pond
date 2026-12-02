@@ -174,7 +174,7 @@ export function backupCheck(contents: string | null, timezone: string, now = Dat
   const at = last?.at;
   if (typeof at !== "number" || Number.isNaN(new Date(at).getTime())) return check("wait", "Can't tell how the last one went.");
   if (last?.problem !== null) return check("bad", "The last one failed. See Mayfly's Settings.");
-  if (now - at > BACKUP_OLD) return check("wait", `None since ${day(at, timezone)}.`);
+  if (now - at > BACKUP_OLD) return check("bad", `None since ${day(at, timezone)}.`);
   return check("ok", `Last done ${day(at, timezone)}.`);
 }
 

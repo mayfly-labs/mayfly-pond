@@ -121,7 +121,7 @@ describe("how each part of the Pond is doing", () => {
     assert.deepEqual(backupCheck(ended("2026-12-02T02:07:00Z", null), "UTC", now), { name: "Backups", light: "ok", text: "Last done 2026-12-02." });
     assert.equal(backupCheck(ended("2026-12-01T17:10:00Z", null), "Asia/Tokyo", now).text, "Last done 2026-12-02.");
     assert.equal(backupCheck(ended("2026-12-02T02:07:00Z", null), "Mars/Base", now).text, "Last done 2026-12-02.");
-    assert.deepEqual(backupCheck(ended("2026-11-28T02:07:00Z", null), "UTC", now), { name: "Backups", light: "wait", text: "None since 2026-11-28." });
+    assert.deepEqual(backupCheck(ended("2026-11-28T02:07:00Z", null), "UTC", now), { name: "Backups", light: "bad", text: "None since 2026-11-28." });
     const failed = backupCheck(ended("2026-12-02T02:07:00Z", "Fatal: \x1b[2J the keys were refused"), "UTC", now);
     assert.deepEqual(failed, { name: "Backups", light: "bad", text: "The last one failed. See Mayfly's Settings." });
     for (const garbled of ["", "{", "null", "[]", '{"at":"today","problem":null}', '{"at":1e99,"problem":null}']) assert.equal(backupCheck(garbled, "UTC", now).light, "wait", garbled);
