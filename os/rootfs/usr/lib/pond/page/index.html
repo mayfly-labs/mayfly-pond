@@ -8,67 +8,88 @@
     <title>Set up your Pond</title>
   </head>
   <body>
+    <!-- The buttons' icons, drawn once here: a button shows one by its name. -->
+    <svg class="sprite" width="0" height="0" aria-hidden="true">
+      <symbol id="i-go" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+      <symbol id="i-out" viewBox="0 0 24 24"><path d="M14 5h5v5M19 5l-8 8M10 7H7a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-3"/></symbol>
+      <symbol id="i-yes" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+      <symbol id="i-no" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+      <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 4l9 16H3zM12 10v4M12 17v.5"/></symbol>
+    </svg>
     <main>
-      <img src="logo.svg" alt="" class="logo">
+      <img id="logo" src="logo.svg" alt="" class="logo">
       <h1 id="title">Set up your Pond</h1>
 
-      <section data-step="code">
-        <p id="code-prompt">Type the code your Pond shows</p>
-        <form id="code-form">
-          <input id="code" type="text" required autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX" aria-label="Setup code">
-          <button type="submit">Go on</button>
-        </form>
-        <p class="quiet">On Android pause Tailscale until your Pond has joined your tailnet</p>
-      </section>
+      <ol class="steps">
+        <li data-row="code" class="current" aria-current="step">
+          <h2>Enter the code</h2>
+          <section data-step="code">
+            <p id="code-prompt">It's on your Pond's screen.</p>
+            <form id="code-form">
+              <input id="code" type="text" required autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" placeholder="XXXX-XXXX-XXXX-XXXX" aria-label="Setup code">
+              <button type="submit"><svg class="icon" aria-hidden="true"><use href="#i-go"/></svg>Go on</button>
+            </form>
+            <p id="code-wait" class="waiting" role="status" hidden><span class="spinner"></span>Checking the code…</p>
+            <p id="android" class="quiet" hidden>On Android, pause Tailscale until your Pond has joined.</p>
+          </section>
+        </li>
 
-      <section data-step="join" hidden>
-        <h2>Join your tailnet</h2>
-        <p>Sign in with the account your phone's Tailscale app uses</p>
-        <p id="join-recovery" class="quiet" hidden>If the old Pond is still listed in Machines in Tailscale's admin console, remove it there first, so this one takes its name and your phone finds it where it was</p>
-        <a id="login" class="button" target="_blank" rel="noopener" hidden>Sign in to Tailscale</a>
-        <p id="login-wait" class="quiet">Asking Tailscale for a link…</p>
-      </section>
+        <li data-row="join" class="todo">
+          <h2>Join your tailnet</h2>
+          <section data-step="join" hidden>
+            <p>Sign in with your phone's Tailscale account.</p>
+            <p id="join-recovery" class="quiet" hidden>Is the old Pond still in Tailscale's Machines? Remove it first, so this one takes its name.</p>
+            <a id="login" class="button" target="_blank" rel="noopener" hidden><svg class="icon" aria-hidden="true"><use href="#i-out"/></svg>Sign in to Tailscale</a>
+            <p class="waiting" role="status"><span class="spinner"></span><span id="login-wait">Asking Tailscale for a link…</span></p>
+          </section>
+          <section data-step="confirm" hidden>
+            <p>Your Pond joined the tailnet of <code id="account"></code>. Is it yours?</p>
+            <div class="actions">
+              <button id="not-mine" type="button" class="secondary"><svg class="icon" aria-hidden="true"><use href="#i-no"/></svg>No, sign it out</button>
+              <button id="mine" type="button"><svg class="icon" aria-hidden="true"><use href="#i-yes"/></svg>Yes, it's mine</button>
+            </div>
+          </section>
+        </li>
 
-      <section data-step="confirm" hidden>
-        <h2>Is this your tailnet?</h2>
-        <p>Your Pond joined the tailnet of <code id="account"></code></p>
-        <div class="actions">
-          <button id="not-mine" type="button" class="secondary">No so sign it out</button>
-          <button id="mine" type="button">Yes it's mine</button>
-        </div>
-      </section>
+        <li data-row="https" class="todo">
+          <h2>Turn on HTTPS</h2>
+          <section data-step="https" hidden>
+            <p>In Tailscale's admin console, under DNS, choose Enable HTTPS.</p>
+            <a class="button" href="https://login.tailscale.com/admin/dns" target="_blank" rel="noopener"><svg class="icon" aria-hidden="true"><use href="#i-out"/></svg>Open DNS settings</a>
+            <p class="waiting" role="status"><span class="spinner"></span>Waiting for you to turn it on…</p>
+          </section>
+        </li>
 
-      <section data-step="https" hidden>
-        <h2>Turn on HTTPS</h2>
-        <p>Choose Enable HTTPS under DNS in Tailscale's admin console</p>
-        <a class="button" href="https://login.tailscale.com/admin/dns" target="_blank" rel="noopener">Open DNS settings</a>
-        <p class="quiet">This page goes on once it's on</p>
-      </section>
+        <li data-row="expiry" class="todo">
+          <h2>Turn off key expiry</h2>
+          <section data-step="expiry" hidden>
+            <p>Or Tailscale signs your Pond out in 180 days. In Machines, open the menu of <code>pond</code> and choose Disable key expiry.</p>
+            <a class="button" href="https://login.tailscale.com/admin/machines" target="_blank" rel="noopener"><svg class="icon" aria-hidden="true"><use href="#i-out"/></svg>Open Machines</a>
+            <p class="waiting" role="status"><span class="spinner"></span>Waiting for you to turn it off…</p>
+            <button id="keep-expiry" type="button" class="secondary"><svg class="icon" aria-hidden="true"><use href="#i-go"/></svg>Go on anyway</button>
+          </section>
+        </li>
 
-      <section data-step="expiry" hidden>
-        <h2>Keep your Pond on your tailnet</h2>
-        <p>Tailscale signs a Pond out after 180 days, and then nothing reaches Mayfly until it is set up again. Turn off key expiry for <code>pond</code> in Machines</p>
-        <a class="button" href="https://login.tailscale.com/admin/machines" target="_blank" rel="noopener">Open Machines</a>
-        <p class="quiet">This page goes on once it's off</p>
-        <button id="keep-expiry" type="button" class="secondary">Go on anyway</button>
-      </section>
+        <li data-row="pair" class="todo">
+          <h2>Pair your phone</h2>
+          <section data-step="pair" hidden>
+            <p>Check Tailscale is on in your phone, then open Mayfly.</p>
+            <a id="pair" class="button" target="_blank" rel="noopener" hidden><svg class="icon" aria-hidden="true"><use href="#i-out"/></svg>Open Mayfly</a>
+            <p id="pair-wait" class="waiting" role="status"><span class="spinner"></span>Asking Mayfly for a link…</p>
+            <p id="pair-problem" class="quiet" hidden></p>
+            <p id="pair-once" class="quiet" hidden>The link works once.</p>
+          </section>
+        </li>
+      </ol>
 
-      <section data-step="pair" hidden>
-        <h2>Pair your phone</h2>
-        <p>Turn Tailscale back on in your phone and open Mayfly</p>
-        <a id="pair" class="button" target="_blank" rel="noopener" hidden>Open Mayfly</a>
-        <p id="pair-problem" class="quiet" hidden></p>
-        <p class="quiet">The link works once</p>
-      </section>
-
-      <section data-step="done" hidden>
+      <section data-step="done" class="ready" hidden>
         <h2>Your Pond is ready</h2>
-        <p>Mayfly is at <code id="host"></code> on your tailnet and nothing on your Pond listens on your home network</p>
-        <a id="page" class="button" target="_blank" rel="noopener" hidden>Open Mayfly</a>
-        <p class="quiet">Add it to your Home Screen to keep it a tap away</p>
+        <p>Mayfly is at <code id="host"></code>, on your tailnet. Your Pond no longer listens on your home network.</p>
+        <a id="page" class="button" target="_blank" rel="noopener" hidden><svg class="icon" aria-hidden="true"><use href="#i-out"/></svg>Open Mayfly</a>
+        <p class="quiet">Add it to your Home Screen to keep it a tap away.</p>
       </section>
 
-      <p id="error" role="alert" hidden></p>
+      <p id="error" role="alert" hidden><svg class="icon" aria-hidden="true"><use href="#i-warn"/></svg><span id="error-text"></span></p>
     </main>
     <script src="setup.js"></script>
   </body>

@@ -7,7 +7,7 @@
   --line: light-dark(#ebdcc0, #3d2f55);
   --accent: #e2475e;
   --on-accent: #fffdf8;
-  font: 16px/1.5 system-ui, sans-serif;
+  font: 17px/1.45 system-ui, sans-serif;
   color: var(--text);
   background: var(--bg);
 }
@@ -20,18 +20,71 @@ body {
   margin: 0;
 }
 
+/* The page fills a phone's screen from the top: the logo, then every step of setup, the one under way open. */
 main {
   display: flex;
   flex-direction: column;
   gap: 1rem;
-  max-width: 26rem;
-  margin: 8vh auto;
-  padding: 0 1.25rem;
+  box-sizing: border-box;
+  max-width: 27rem;
+  min-height: 100dvh;
+  margin: 0 auto;
+  padding: max(1rem, 3vh) 1.25rem 1.5rem;
+}
+
+.sprite {
+  position: absolute;
 }
 
 .logo {
-  width: 9rem;
+  width: 6.5rem;
   align-self: center;
+}
+
+/* The mayfly's wings turn about where they meet its body: a few quick beats, a long rest, then one slow stir. Under the pointer,
+   or a finger, they beat at once. The drawing shows the mayfly twice, itself and its reflection, as copies of one drawn aside,
+   and a rule reaches into a copy only by the wing's own class, not by the logo around it: so the logo hands the beat down as a
+   property, which the copies inherit. They hold still for whoever asks for less motion. */
+.wing {
+  animation: var(--wing, stir 7s ease-in-out infinite);
+}
+
+.wing-far {
+  animation: var(--wing-far, stir-far 7s ease-in-out infinite);
+}
+
+.logo:hover,
+.logo:active {
+  --wing: beat 0.9s ease-in-out;
+  --wing-far: beat-far 0.9s ease-in-out;
+}
+
+@keyframes stir {
+  0%, 8%, 20%, 26%, 31%, 36%, 62%, 78%, 100% { transform: translate(88px, 146px) rotate(0deg) scale(1, 1) translate(-88px, -146px); }
+  11%, 17%, 23% { transform: translate(88px, 146px) rotate(20deg) scale(0.96, 0.5) translate(-88px, -146px); }
+  14% { transform: translate(88px, 146px) rotate(-5deg) scale(1, 1.03) translate(-88px, -146px); }
+  29% { transform: translate(88px, 146px) rotate(8deg) scale(0.99, 0.82) translate(-88px, -146px); }
+  70% { transform: translate(88px, 146px) rotate(7deg) scale(1, 0.92) translate(-88px, -146px); }
+}
+
+@keyframes stir-far {
+  0%, 9%, 21%, 27%, 32%, 37%, 63%, 79%, 100% { transform: translate(88px, 146px) rotate(0deg) scale(1, 1) translate(-88px, -146px); }
+  12%, 18%, 24% { transform: translate(88px, 146px) rotate(27deg) scale(0.96, 0.46) translate(-88px, -146px); }
+  15% { transform: translate(88px, 146px) rotate(-7deg) scale(1, 1.03) translate(-88px, -146px); }
+  30% { transform: translate(88px, 146px) rotate(11deg) scale(0.99, 0.8) translate(-88px, -146px); }
+  71% { transform: translate(88px, 146px) rotate(10deg) scale(1, 0.9) translate(-88px, -146px); }
+}
+
+@keyframes beat {
+  0%, 34%, 67%, 100% { transform: translate(88px, 146px) rotate(0deg) scale(1, 1) translate(-88px, -146px); }
+  12%, 45%, 78% { transform: translate(88px, 146px) rotate(20deg) scale(0.96, 0.5) translate(-88px, -146px); }
+  23%, 56% { transform: translate(88px, 146px) rotate(-5deg) scale(1, 1.03) translate(-88px, -146px); }
+}
+
+@keyframes beat-far {
+  0%, 36%, 69%, 100% { transform: translate(88px, 146px) rotate(0deg) scale(1, 1) translate(-88px, -146px); }
+  14%, 47%, 80% { transform: translate(88px, 146px) rotate(27deg) scale(0.96, 0.46) translate(-88px, -146px); }
+  25%, 58% { transform: translate(88px, 146px) rotate(-7deg) scale(1, 1.03) translate(-88px, -146px); }
 }
 
 h1 {
@@ -42,25 +95,124 @@ h1 {
 
 h2 {
   margin: 0;
-  font-size: 1.2rem;
-}
-
-section {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-  padding: 1.25rem;
-  border: 1px solid var(--line);
-  border-radius: 12px;
+  font-size: 1.1rem;
+  line-height: 2rem;
 }
 
 p {
   margin: 0;
 }
 
+/* Every step of setup, numbered: the ones done ticked, the one under way open, the rest waiting their turn. */
+.steps {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+
+.steps > li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 2rem 1fr;
+  column-gap: 0.75rem;
+  padding-bottom: 0.9rem;
+  counter-increment: step;
+}
+
+.steps > li::before {
+  content: counter(step);
+  box-sizing: border-box;
+  width: 2rem;
+  height: 2rem;
+  border: 1.5px solid var(--line);
+  border-radius: 50%;
+  font-size: 0.9rem;
+  font-weight: 600;
+  line-height: calc(2rem - 3px);
+  text-align: center;
+  color: var(--muted);
+}
+
+/* The line from one step's number down to the next. */
+.steps > li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 2.3rem;
+  bottom: 0.3rem;
+  left: calc(1rem - 1px);
+  width: 2px;
+  border-radius: 1px;
+  background: var(--line);
+}
+
+.steps > li.todo > h2 {
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.steps > li.current::before {
+  border-color: var(--accent);
+  color: var(--on-accent);
+  background: var(--accent);
+}
+
+.steps > li.done::before {
+  content: "✓";
+  border-color: var(--text);
+  color: var(--bg);
+  background: var(--text);
+}
+
+.steps > li.done > h2 {
+  font-weight: 500;
+}
+
+section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.steps section {
+  grid-column: 2;
+  padding: 0.25rem 0 0.6rem;
+}
+
+.ready {
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+}
+
 .quiet {
   color: var(--muted);
   font-size: 0.9rem;
+}
+
+/* What the page waits for, said beside a wheel that turns while it waits. */
+.waiting {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.spinner {
+  flex: none;
+  box-sizing: border-box;
+  width: 1.1rem;
+  height: 1.1rem;
+  border: 2px solid var(--line);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
 }
 
 form,
@@ -70,30 +222,44 @@ form,
   gap: 0.5rem;
 }
 
+/* On a narrow screen the two answers stand one above the other, and the one that goes on stands first. */
+.actions {
+  flex-wrap: wrap-reverse;
+}
+
 .actions > * {
   flex: 1;
 }
 
 input {
-  flex: 1;
+  flex: 1 1 13rem;
   min-width: 0;
-  padding: 0.6rem 0.75rem;
+  padding: 0.75rem 0.5rem;
   border: 1px solid var(--line);
   border-radius: 8px;
-  font: 1rem ui-monospace, monospace;
+  /* The smallest an iPhone doesn't zoom in on, so the recovery code's 29 characters fit a phone's width. */
+  font: 16px ui-monospace, monospace;
   text-transform: uppercase;
   color: inherit;
   background: transparent;
 }
 
+form > button {
+  flex: 1;
+}
+
 button,
 .button {
-  padding: 0.6rem 1rem;
-  border: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--accent);
   border-radius: 8px;
   font: inherit;
   font-weight: 600;
-  text-align: center;
+  white-space: nowrap;
   text-decoration: none;
   color: var(--on-accent);
   background: var(--accent);
@@ -103,12 +269,24 @@ button,
 .secondary {
   color: var(--text);
   background: transparent;
-  border: 1px solid var(--line);
+  border-color: var(--line);
+}
+
+.icon {
+  flex: none;
+  width: 1.15em;
+  height: 1.15em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 code {
   padding: 0.1rem 0.35rem;
   border-radius: 4px;
+  overflow-wrap: anywhere;
   background: var(--line);
 }
 
@@ -116,7 +294,31 @@ a {
   color: var(--accent);
 }
 
+/* What went wrong, in the step it went wrong in, and not in the colour of a button. */
 #error {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  font-size: 0.95rem;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+#error .icon {
+  margin-top: 0.15em;
   color: var(--accent);
-  text-align: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wing,
+  .wing-far {
+    animation: none;
+  }
+
+  /* Slower, not still: a wheel that stands still says the page is stuck. */
+  .spinner {
+    animation-duration: 2.4s;
+  }
 }
