@@ -59,28 +59,15 @@ what_greenboot_did() {
 switch_to() {
   say "switching to $1"
   bootc switch --transport containers-storage "localhost/$1:latest" || failed "bootc couldn't switch to $1"
-  what_greenboot_will_do
+  # greenboot writes its rollback trigger as the Pond shuts down, from its unit's stop: which only happens if the unit is stopped
+  # then, as greenboot 0.16.6's isn't of itself. The Pond's drop-in has it conflict with final.target.
+  [[ "$(systemctl show --property=Conflicts --value greenboot-set-rollback-trigger.service)" == *final.target* ]] \
+    || failed "greenboot's rollback trigger isn't stopped at shutdown, so it writes nothing: no update could roll back"
+  echo "POND-UPDATE-DIAGNOSTICS staged: $(digest staged), units $(systemctl is-active greenboot-set-rollback-trigger.service ostree-finalize-staged.service | tr '\n' ' ')"
   systemctl reboot
   # The reboot is on its way.
   sleep 600
   failed "the reboot into $1 never came"
-}
-
-# With an update staged and the reboot not yet begun: what greenboot's rollback trigger needs, which it writes as the Pond shuts
-# down. It rolls back only when GRUB's environment has been given one, and says so only at the end of three failed boots.
-what_greenboot_will_do() {
-  local out="POND-UPDATE-DIAGNOSTICS staged:"
-  echo "$out staged digest: $(digest staged)"
-  echo "$out units: $(systemctl is-active greenboot-set-rollback-trigger.service ostree-finalize-staged.service 2>&1 | tr '\n' ' ')"
-  systemctl cat greenboot-set-rollback-trigger.service 2>&1 | sed "s/^/$out unit file: /"
-  echo "$out grubenv before: $(grub2-editenv list 2>&1 | tr '\n' ' ')"
-  # What the unit's stop would do, now, with the update staged, and loud: then undone, so the reboot shows what happens alone.
-  RUST_LOG=debug /usr/libexec/greenboot/greenboot set-rollback-trigger 2>&1 | sed "s/^/$out set-rollback-trigger: /"
-  echo "$out grubenv after: $(grub2-editenv list 2>&1 | tr '\n' ' ')"
-  mount -o remount,rw /boot 2>&1 | sed "s/^/$out remount: /"
-  grub2-editenv - unset greenboot_next_deployment_id greenboot_rollback_trigger fallback 2>&1 | sed "s/^/$out unset: /"
-  mount -o remount,ro /boot 2>&1 | sed "s/^/$out remount: /"
-  echo "$out grubenv undone: $(grub2-editenv list 2>&1 | tr '\n' ' ')"
 }
 
 mkdir --parents "$STATE"
