@@ -183,12 +183,42 @@ restic_works() {
 # What the check's S3 server is doing, for when a backup to it goes wrong.
 s3_said() { echo "S3 server $(as_mayfly podman ps --all --filter name=pond-check-s3 --format '{{.Status}}'): $(as_mayfly podman logs --tail 6 pond-check-s3 2>&1 | tr '\n' ' ' | cut --characters 1-500)"; }
 
+# Where Mayfly backs up to, written where it keeps it, as its Settings would write it, with the storage's secret key as given.
+backup_to_s3() {
+  runuser --user mayfly -- node-24 --eval '
+    const fs = require("node:fs");
+    const [file, secretKey] = process.argv.slice(1);
+    let secrets = { keys: {} };
+    try { secrets = JSON.parse(fs.readFileSync(file, "utf8")); } catch {}
+    secrets.backup = { endpoint: "http://127.0.0.1:7070", bucket: "pond-check", accessKey: "pondcheck", secretKey, password: "a-backup-password-for-checks" };
+    fs.writeFileSync(file, JSON.stringify(secrets), { mode: 0o600 });
+  ' /var/home/mayfly/.local/state/mayfly/secrets.json "$1" || failed "couldn't tell Mayfly where to back up to"
+}
+
+# Asks for a backup as the timer's unit does, and leaves in $backup_status how Mayfly says it ended. Two minutes is far longer than
+# any backup here takes: one still going then is stuck.
+back_up() {
+  local data=/var/home/mayfly/.local/state/mayfly
+  rm -f "$data/backup-status.json"
+  systemctl start --no-block pond-backup.service || failed "pond-backup.service didn't start"
+  for _ in $(seq 120); do
+    [[ -s "$data/backup-status.json" ]] && break
+    sleep 1
+  done
+  backup_status="$(cat "$data/backup-status.json" 2>/dev/null)"
+  [[ -n "$backup_status" ]] || failed "$1: Mayfly wrote nothing in two minutes; unit $(systemctl is-active pond-backup.service); $(s3_said); restic: $(pgrep --list-full restic | head --lines 2 | cut --characters 1-160)"
+  for _ in $(seq 60); do
+    [[ "$(systemctl is-active pond-backup.service)" != activating ]] && break
+    sleep 1
+  done
+}
+
 # The night's backup, end to end: the Mayfly the Pond ships backs it up with restic to an S3 server, run here as a container of
-# mayfly's, when the timer's unit asks, and what it kept is restored and read. Where the backups go is written where Mayfly keeps it,
-# as its Settings would write it.
+# mayfly's, when the timer's unit asks, and what it kept is restored and read. The first backup finds no bucket and makes it and the
+# repository, the second finds both there, and one with a key the storage refuses ends at once and says so.
 backups_work() {
   local s3='ghcr.io/versity/versitygw@sha256:8319a530d08d537426e2f855bae5280709795dc73a3f0c347973ef915d6343c5'
-  local data=/var/home/mayfly/.local/state/mayfly back=/var/home/mayfly/backup-back status staged
+  local data=/var/home/mayfly/.local/state/mayfly back=/var/home/mayfly/backup-back staged
   local -a unlock=(RESTIC_PASSWORD=a-backup-password-for-checks AWS_ACCESS_KEY_ID=pondcheck AWS_SECRET_ACCESS_KEY=pondchecksecret123)
   as_mayfly podman run --detach --name pond-check-s3 --publish 127.0.0.1:7070:7070 --volume pond-check-s3:/data "$s3" \
     --access pondcheck --secret pondchecksecret123 posix /data >/dev/null || failed "the S3 server didn't start"
@@ -198,30 +228,24 @@ backups_work() {
   done
   [[ "$(curl --silent --max-time 2 --output /dev/null --write-out '%{http_code}' http://127.0.0.1:7070/)" != 000 ]] || failed "the S3 server never answered: $(s3_said)"
   say "the S3 server answers"
-  runuser --user mayfly -- node-24 --eval '
-    const fs = require("node:fs");
-    let secrets = { keys: {} };
-    try { secrets = JSON.parse(fs.readFileSync(process.argv[1], "utf8")); } catch {}
-    secrets.backup = { endpoint: "http://127.0.0.1:7070", bucket: "pond-check", accessKey: "pondcheck", secretKey: "pondchecksecret123", password: "a-backup-password-for-checks" };
-    fs.writeFileSync(process.argv[1], JSON.stringify(secrets), { mode: 0o600 });
-  ' "$data/secrets.json" || failed "couldn't tell Mayfly where to back up to"
-  systemctl start --no-block pond-backup.service || failed "pond-backup.service didn't start"
-  for _ in $(seq 120); do
-    [[ -s "$data/backup-status.json" ]] && break
-    sleep 1
-  done
-  status="$(cat "$data/backup-status.json" 2>/dev/null)"
-  [[ "$status" == *'"problem":null'* ]] || failed "the night's backup didn't finish: ${status:-Mayfly wrote nothing in two minutes}; unit $(systemctl is-active pond-backup.service); $(s3_said); mayfly: $(journalctl --boot --no-pager --output cat _SYSTEMD_USER_UNIT=mayfly.service | tail --lines 4 | cut --characters 1-200); restic: $(pgrep --list-full restic | head --lines 2 | cut --characters 1-160)"
-  for _ in $(seq 60); do
-    [[ "$(systemctl is-active pond-backup.service)" != activating ]] && break
-    sleep 1
-  done
+  backup_to_s3 pondchecksecret123
+  back_up "the first backup, to a bucket that isn't there yet"
+  [[ "$backup_status" == *'"problem":null'* ]] || failed "the first backup didn't finish: $backup_status"
+  back_up "the second backup, to the repository the first made"
+  [[ "$backup_status" == *'"problem":null'* ]] || failed "the second backup didn't finish: $backup_status"
+  say "backups: Mayfly made the bucket and the repository, then backed up to them again"
   as_mayfly env "${unlock[@]}" restic --repo s3:http://127.0.0.1:7070/pond-check restore latest --target "$back" --quiet || failed "the backup couldn't be restored"
   staged="$back$data/backup-staging"
   [[ -s "$staged/secrets.json" && -d "$staged/records" ]] || failed "the backup holds neither the secrets nor the records: $(find "$back" -maxdepth 8 | head -20 | tr '\n' ' ')"
   if grep --quiet --recursive pondchecksecret123 "$staged"; then failed "the backup holds what unlocks it"; fi
   [[ ! -e "$data/backup-staging" ]] || failed "Mayfly left what it staged behind"
   say "backups: Mayfly backed the Pond up to S3 when the timer's unit asked, and it restores, without what unlocks it"
+  backup_to_s3 a-key-the-storage-refuses
+  back_up "a backup with a key the storage refuses"
+  [[ "$backup_status" == *'"problem":"Fatal'* ]] || failed "a backup with a refused key didn't say why it failed: $backup_status"
+  [[ "$backup_status" != *a-key-the-storage-refuses* ]] || failed "what Mayfly says of a failed backup holds the key"
+  say "a refused key ends the backup at once: $backup_status"
+  systemctl reset-failed pond-backup.service 2>/dev/null
   as_mayfly podman rm --force --time 5 pond-check-s3 >/dev/null
   as_mayfly podman volume rm pond-check-s3 >/dev/null
   rm -rf "$back"
