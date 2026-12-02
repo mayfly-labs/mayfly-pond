@@ -168,9 +168,15 @@ recovery_after() {
 # The Pond's update, as its timer does it: download the image its channel names, and don't switch to it. Then an image from
 # anywhere else, which the container policy refuses before it fetches a layer.
 updates_work() {
-  local downloaded refused
+  local downloaded refused staged
   downloaded="$(timeout 900 bootc upgrade --download-only 2>&1)" || failed "bootc couldn't download the signed image its channel names: ${downloaded: -400}"
   say "update downloaded, signed with the Pond's key: $(tail --lines 1 <<<"$downloaded")"
+  # Whether a file of the staged image can be read before the reboot, which pulling the images its Mayfly pins needs: the commit
+  # bootc says is staged, then a file of it, from the repository bootc keeps it in.
+  staged="$(bootc status --format=json | node-24 --eval 'let t = ""; process.stdin.on("data", (c) => (t += c)).on("end", () => console.log(JSON.parse(t).status?.staged?.ostree?.checksum ?? ""))')"
+  say "staged commit ${staged:-none}"
+  ostree --repo=/sysroot/ostree/repo cat "$staged" /usr/lib/pond/setup.mts 2>&1 | head --lines 2 | sed 's/^/POND-CHECK staged file: /'
+  ostree --repo=/sysroot/ostree/repo ls "$staged" /usr/lib/mayfly 2>&1 | head --lines 4 | sed 's/^/POND-CHECK staged folder: /'
   # Nothing is switched to or kept: a download-only image isn't applied on reboot.
   if refused="$(timeout 300 podman pull quay.io/fedora/fedora-bootc:45 2>&1)"; then
     failed "the container policy took an image from another registry"

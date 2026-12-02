@@ -6,5 +6,9 @@ Type=oneshot
 # Skipped, not failed, when the downloaded image is one that failed its health check on this Pond before: failed-image.mts says so
 # with exit status 3. Otherwise a bad release would be switched to, failed and rolled back every night until the next one.
 ExecCondition=/usr/bin/node-24 /usr/lib/pond/failed-image.mts allow
+# Mayfly keeps its state as it is, minutes before the reboot: if the update is rolled back, the Mayfly of the image before finds the
+# state of a newer one and puts this copy back. Mayfly makes it, as only it may write in its folder. Not a reason to hold an update
+# back when Mayfly isn't there to ask, or is an older one that doesn't know how.
+ExecStartPre=-/usr/bin/sh -c 'curl --silent --max-time 30 --request POST --unix-socket "/run/user/$(id --user mayfly)/mayfly/control.sock" http://pond/save-state'
 # Nothing downloaded, nothing changes. A reboot before this, such as a power cut, stays on the image it had.
 ExecStart=/usr/bin/bootc upgrade --from-downloaded --apply --quiet
