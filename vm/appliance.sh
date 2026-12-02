@@ -34,7 +34,7 @@ ovf() {
     </Network>
   </NetworkSection>
   <VirtualSystem ovf:id="Pond">
-    <Info>A Mayfly Pond: Mayfly, headless, for the owner's devices over Tailscale</Info>
+    <Info>A Pond: Mayfly, headless, for the owner's devices over Tailscale</Info>
     <Name>Pond</Name>
     <OperatingSystemSection ovf:id="101">
       <Info>Fedora bootc</Info>

@@ -29,6 +29,6 @@ RUN sed --in-place 's/^DefaultZone=.*/DefaultZone=pond/' /etc/firewalld/firewall
 # Last, so a new commit doesn't build the layers above again.
 ARG REVISION
 LABEL org.opencontainers.image.title="pond" \
-      org.opencontainers.image.description="Mayfly Pond: Fedora bootc with rootless Podman, Tailscale and Mayfly" \
+      org.opencontainers.image.description="Pond: Fedora bootc with rootless Podman, Tailscale and Mayfly" \
       org.opencontainers.image.source="https://github.com/mayfly-labs/mayfly-pond" \
       org.opencontainers.image.revision="${REVISION}"

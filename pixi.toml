@@ -1,6 +1,6 @@
 # Tools that check the Pond's image, pinned by pixi.lock so they match locally and in CI.
 [workspace]
-name = "mayfly-pond"
+name = "pond"
 channels = ["conda-forge"]
 platforms = ["linux-64", "linux-aarch64"]
 
