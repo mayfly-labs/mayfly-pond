@@ -21,7 +21,7 @@ COPY --from=ghcr.io/jgalego/mayfly-pond@sha256:23d6c03f1aebd457a7a5ff344d3a7d91a
 # Avahi starts with the setup page, not at boot. bootc's own timer would reboot the box whenever it found an update: the
 # Pond's download during the day and switch at night. The other one tells Fedora's mirrors every week that this system exists.
 RUN sed --in-place 's/^DefaultZone=.*/DefaultZone=pond/' /etc/firewalld/firewalld.conf \
-    && systemctl enable firewalld.service greenboot-healthcheck.service pond-recovery-watch.service pond-screen.service pond-setup.service pond-tailscale.service pond-update-apply.timer pond-update-download.timer tailscaled.service \
+    && systemctl enable firewalld.service greenboot-healthcheck.service pond-recovery-watch.service pond-screen.service pond-setup.service pond-tailscale.service pond-timezone.path pond-timezone.service pond-update-apply.timer pond-update-download.timer tailscaled.service \
     && systemctl disable avahi-daemon.service avahi-daemon.socket bootc-fetch-apply-updates.timer rpm-ostree-countme.timer \
     && systemctl mask bootc-fetch-apply-updates.timer \
     && systemctl --global enable mayfly.service podman-restart.service \

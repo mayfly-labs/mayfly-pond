@@ -1,0 +1,10 @@
+[Unit]
+Description=Watch for the time zone the setup page writes
+
+[Path]
+# The setup page's sandbox writes it to its own runtime folder, which only it can write: it can change nothing else.
+PathChanged=/run/pond-setup/timezone
+Unit=pond-timezone.service
+
+[Install]
+WantedBy=multi-user.target

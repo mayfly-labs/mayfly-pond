@@ -10,13 +10,13 @@ const PAGE = new URL("../rootfs/usr/lib/pond/page/", import.meta.url).pathname;
 const JOINED: TailnetState = { joined: true, account: "you@example.com", host: "pond.tail1a2b.ts.net", https: true, keyExpires: false };
 
 /** A setup page on a port of its own, with a stand-in for Tailscale and for Mayfly, and how many times it said setup was over. */
-async function start(net: TailnetState, mayfly: Partial<Mayfly> = {}, refuse: (address: string | undefined) => boolean = () => false, recovery = false) {
+async function start(net: TailnetState, mayfly: Partial<Mayfly> = {}, refuse: (address: string | undefined) => boolean = () => false, recovery = false, onTimezone?: (zone: string) => void) {
   const box = { net, paired: false, finished: 0 };
   const flow = setupFlow(recovery ? null : CODE, {
     tailnet: { state: async () => box.net, join: async () => undefined, leave: async () => undefined },
     mayfly: { ownerPairing: async () => ({ url: "https://pond.tail1a2b.ts.net:38099/#pair=code", expires: Date.now() + 300_000 }), ownerPaired: async () => box.paired, recoveryWorks: async (code) => code === "RIGHT", ...mayfly },
   });
-  const server: Server = setupServer(flow, { page: PAGE, watchMs: 20, refuse, onFinished: () => void (box.finished += 1) });
+  const server: Server = setupServer(flow, { page: PAGE, watchMs: 20, refuse, ...(onTimezone === undefined ? {} : { onTimezone }), onFinished: () => void (box.finished += 1) });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   const signIn = async () => ((await (await fetch(`${url}/code`, { method: "POST", body: JSON.stringify({ code: recovery ? "RIGHT" : CODE }) })).json()) as { token: string }).token;
@@ -74,6 +74,28 @@ describe("the setup page's server", () => {
     const token = await signIn();
     const step = await fetch(`${url}/step`, { headers: { authorization: `Bearer ${token}` } });
     assert.deepEqual(await step.json(), { step: "confirm", account: "you@example.com" });
+  });
+
+  it("takes the time zone the owner's phone gives, once they have the token, and nothing that isn't a zone's name", async () => {
+    const zones: string[] = [];
+    const { url, signIn } = await running(JOINED, {}, () => false, false, (zone) => void zones.push(zone));
+    const post = (headers: Record<string, string>, body: string) => fetch(`${url}/timezone`, { method: "POST", headers, body });
+
+    assert.equal((await post({}, JSON.stringify({ timezone: "Asia/Tokyo" }))).status, 401);
+    const headers = { authorization: `Bearer ${await signIn()}` };
+    assert.equal((await post(headers, JSON.stringify({ timezone: "../../etc/passwd" }))).status, 400);
+    assert.equal((await post(headers, JSON.stringify({ timezone: 7 }))).status, 400);
+    assert.equal((await post(headers, "not json")).status, 400);
+    assert.deepEqual(zones, []);
+    assert.equal((await post(headers, JSON.stringify({ timezone: "Asia/Tokyo" }))).status, 204);
+    assert.deepEqual(zones, ["Asia/Tokyo"]);
+  });
+
+  it("answers a time zone with nothing to do with it, as the recovery page does, and changes none", async () => {
+    const { url, signIn } = await running(JOINED, {}, () => false, true);
+    const headers = { authorization: `Bearer ${await signIn()}` };
+
+    assert.equal((await fetch(`${url}/timezone`, { method: "POST", headers, body: JSON.stringify({ timezone: "Asia/Tokyo" }) })).status, 204);
   });
 
   it("takes an owner's word that the tailnet is theirs, and that a key that expires will do", async () => {

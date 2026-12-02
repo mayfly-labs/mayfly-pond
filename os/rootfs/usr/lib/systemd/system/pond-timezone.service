@@ -1,0 +1,22 @@
+[Unit]
+Description=Set the Pond's time zone from its owner's phone, so updates switch at their night
+# After the setup page has written the zone (pond-timezone.path), and at boot, since a rollback puts /etc back and the zone is kept
+# in /var.
+After=dbus.socket
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/node-24 /usr/lib/pond/timezone.mts
+# Root, to ask timedated for the change. It writes one file, the zone kept in /var.
+ProtectSystem=strict
+ReadWritePaths=/var/lib/pond
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

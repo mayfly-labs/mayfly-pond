@@ -41,7 +41,16 @@ async function enter(code) {
   if (response?.ok !== true) return problem(REFUSED[response?.status] ?? "Your Pond didn't answer so try again", "code");
   ({ token } = await response.json());
   sessionStorage.setItem(TOKEN, token);
+  void sendTimezone();
   follow();
+}
+
+// Where the phone is, so the Pond's updates switch at its owner's night. Once, and nothing hangs on it: the recovery page takes
+// it too, and ignores it.
+async function sendTimezone() {
+  const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  if (typeof timezone !== "string") return;
+  await fetch("/timezone", { method: "POST", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ timezone }) }).catch(() => undefined);
 }
 
 function follow() {

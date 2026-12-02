@@ -1,6 +1,6 @@
 // The setup page, on the home network as pond.local until setup is done: it takes the setup code, joins the box to the
 // owner's tailnet, and hands their phone the link that pairs it with Mayfly. Then it ends, and the box closes the home network.
-import { readFile } from "node:fs/promises";
+import { readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { mayflyAt } from "./mayfly.mts";
 import { setupFlow } from "./setup-flow.mts";
@@ -18,4 +18,12 @@ const flow = setupFlow(code, { tailnet: tailscale(), mayfly: mayflyAt() });
 
 // Done: first setup's box marks setup done when this exits with 0, and takes the page and pond.local away. A recovered one has
 // nothing to mark: the box closes the page when it sees the tailnet is back.
-setupServer(flow, { page: new URL("page/", import.meta.url).pathname, onFinished: () => setTimeout(() => process.exit(0), LINGER_MS) }).listen(80);
+// First setup's page also takes the zone the owner's phone gives, and leaves it in its own runtime folder, where only root's pond-timezone
+// unit reads it, to apply it. A move into place, so the unit never reads half a name.
+const folder = process.env.RUNTIME_DIRECTORY;
+const onTimezone = recovery || folder === undefined ? undefined : async (zone: string) => {
+  await writeFile(join(folder, "timezone.part"), `${zone}\n`);
+  await rename(join(folder, "timezone.part"), join(folder, "timezone"));
+};
+
+setupServer(flow, { page: new URL("page/", import.meta.url).pathname, onFinished: () => setTimeout(() => process.exit(0), LINGER_MS), ...(onTimezone === undefined ? {} : { onTimezone }) }).listen(80);

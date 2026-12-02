@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { join } from "node:path";
 import type { SetupFlow } from "./setup-flow.mts";
+import { validZone } from "./timezone-rules.mts";
 
 const FILES: Readonly<Record<string, readonly [name: string, type: string]>> = {
   "/": ["index.html", "text/html; charset=utf-8"],
@@ -28,6 +29,8 @@ export interface SetupServerOptions {
   readonly watchMs?: number;
   /** Whether a request came to an address the page must not answer on. By default, the box's own tailnet addresses. */
   readonly refuse?: (localAddress: string | undefined) => boolean;
+  /** Where the time zone the owner's phone gives goes. Without it, first setup's alone is the page for it: recovery changes no zone. */
+  readonly onTimezone?: (zone: string) => void | Promise<void>;
 }
 
 /**
@@ -42,10 +45,10 @@ export function onTailnet(address: string | undefined): boolean {
   return bare.startsWith("fd7a:115c:a1e0:");
 }
 
-export function setupServer(flow: SetupFlow, { page, onFinished, watchMs = WATCH_MS, refuse = onTailnet }: SetupServerOptions): Server {
+export function setupServer(flow: SetupFlow, { page, onFinished, watchMs = WATCH_MS, refuse = onTailnet, onTimezone }: SetupServerOptions): Server {
   const server = createServer((request, response) => {
     if (refuse(request.socket.localAddress)) return void end(response, 404);
-    void answer(request, response, flow, page).catch(() => end(response, 500));
+    void answer(request, response, flow, page, onTimezone).catch(() => end(response, 500));
   });
   // The box decides when setup is over, by asking Mayfly and Tailscale, not by the page being polled one last time: the owner's
   // phone leaves the page to open Mayfly, and on Android Tailscale's VPN may keep it from this address after that.
@@ -68,15 +71,16 @@ export function setupServer(flow: SetupFlow, { page, onFinished, watchMs = WATCH
   return server;
 }
 
-async function answer(request: IncomingMessage, response: ServerResponse, flow: SetupFlow, page: string): Promise<void> {
+async function answer(request: IncomingMessage, response: ServerResponse, flow: SetupFlow, page: string, onTimezone: SetupServerOptions["onTimezone"]): Promise<void> {
   for (const [name, value] of Object.entries(HEADERS)) response.setHeader(name, value);
   const path = new URL(request.url ?? "/", "http://pond.local").pathname;
   const route = `${request.method} ${path}`;
   if (route === "POST /code") return enter(request, response, flow);
   if (route === "GET /mode") return json(response, 200, { recovery: flow.recovery });
-  if (route === "GET /step" || route === "POST /confirm" || route === "POST /keep-expiry") {
+  if (route === "GET /step" || route === "POST /confirm" || route === "POST /keep-expiry" || route === "POST /timezone") {
     if (!flow.allows(/^Bearer ([\w-]+)$/.exec(request.headers.authorization ?? "")?.[1])) return end(response, 401);
     if (route === "POST /confirm") return confirm(request, response, flow);
+    if (route === "POST /timezone") return timezone(request, response, onTimezone);
     if (route === "POST /keep-expiry") {
       flow.keepExpiry();
       return end(response, 204);
@@ -101,6 +105,15 @@ async function confirm(request: IncomingMessage, response: ServerResponse, flow:
   const { yours } = ((await bodyOf(request)) ?? {}) as { yours?: unknown };
   if (typeof yours !== "boolean") return end(response, 400);
   await flow.confirm(yours);
+  end(response, 204);
+}
+
+// The owner's phone says where it is, once, so updates switch at their night. A name that isn't one is refused here, and again by
+// the unit that applies it, which also needs it to be in the database.
+async function timezone(request: IncomingMessage, response: ServerResponse, onTimezone: SetupServerOptions["onTimezone"]): Promise<void> {
+  const zone = validZone(((await bodyOf(request)) as { timezone?: unknown } | undefined)?.timezone);
+  if (zone === undefined) return end(response, 400);
+  await onTimezone?.(zone);
   end(response, 204);
 }
 
