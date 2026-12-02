@@ -220,6 +220,38 @@ reachable "" ""
 if getent hosts pond.local >/dev/null; then die "pond.local still resolves after the recovery page closed"; fi
 echo "the recovery page closed, and nothing answers again"
 
+# Off until the owner asks, as Mayfly does by leaving a request for the Pond's root helper. Then it opens a root shell to the owner's
+# key and to no other, with no password, on port 22 and no other port. A VM has no tailnet, so the shell listens on the home network
+# here, in a drop-in only root can make: that the tailnet's own addresses are the ones it listens on is not something this can show.
+step "The owner's shell: off until asked, then for the owner's key alone, then off again"
+said_from_here
+ssh-keygen -q -t ed25519 -N '' -C owner -f /tmp/owner-key
+ssh-keygen -q -t ed25519 -N '' -C stranger -f /tmp/stranger-key
+ssh_to() {
+  local key="$1" address="$2"
+  shift 2
+  ssh -i "$key" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=10 "root@$address" "$@"
+}
+await "shell refuses what isn't a key, and a request that is a link" 300
+said "shell refuses"
+reachable "" ""
+tell_pond "shell $(cat /tmp/owner-key.pub)"
+await "shell on, and status tells mayfly so" 300
+said "shell on"
+reachable "22" ""
+[[ "$(ssh_to /tmp/owner-key "$ipv4" 'id --user; getenforce')" == $'0\nEnforcing' ]] || die "The owner's key didn't open a root shell on an enforcing Pond"
+echo "the owner's key opens a root shell, with SELinux enforcing"
+if ssh_to /tmp/stranger-key "$ipv4" true 2>/dev/null; then die "A key the owner didn't give opened the shell"; fi
+password="$(ssh -o PreferredAuthentications=password -o PubkeyAuthentication=no -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=10 "root@$ipv4" true 2>&1 || true)"
+[[ "$password" == *"Permission denied (publickey)"* ]] || die "The shell offers more than keys: $password"
+echo "a key the owner didn't give is refused, and the shell takes nothing but keys"
+tell_pond shelled
+await "shell off" 300
+said "shell off"
+reachable "" ""
+if ssh_to /tmp/owner-key "$ipv4" true 2>/dev/null; then die "The shell answers after the owner turned it off"; fi
+echo "the owner turned it off, and nothing answers"
+
 step "After a reboot, the pod is back, setup stays done, and the health check still passes"
 said_from_here
 tell_pond checked

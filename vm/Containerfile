@@ -4,6 +4,6 @@ FROM quay.io/fedora/fedora:45@sha256:fbe1575f6e7554c556c99aa0e5c3e6d587944b7d99e
 
 # hadolint ignore=DL3041
 RUN dnf --assumeyes --setopt=install_weak_deps=False install \
-        avahi curl dnsmasq iproute iputils jq nftables nmap nmap-ncat nss-mdns qemu-img qemu-system-x86-core tesseract \
+        avahi curl dnsmasq iproute iputils jq nftables nmap nmap-ncat nss-mdns openssh-clients qemu-img qemu-system-x86-core tesseract \
         tesseract-langpack-eng xz zbar \
     && dnf clean all

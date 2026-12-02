@@ -33,6 +33,84 @@ word() {
   failed "vm/check.sh never said $1"
 }
 
+# What vm/check.sh says after a word and a space, such as a key to give the shell, once it says it.
+heard() {
+  local router text
+  router="$(ip route show default | awk '{ print $3; exit }')"
+  for _ in $(seq 900); do
+    text="$(curl --silent --max-time 2 "http://$router:8000/")"
+    if [[ "$text" == "$1 "* ]]; then
+      printf '%s' "${text#"$1 "}"
+      return
+    fi
+    sleep 1
+  done
+  failed "vm/check.sh never said $1"
+}
+
+# Asks the Pond's root helper for something, as Mayfly does: a file made in staging and renamed into requests, by the user mayfly.
+# Waits for its answer, which is the helper's own JSON, and prints it.
+ask() {
+  local file="$1" id="$2" body="$3" answer
+  rm -f "/run/pond/results/$file"
+  # The inner shell expands its own $0, which is the file name: shellcheck is right that this shell doesn't.
+  # shellcheck disable=SC2016
+  printf '%s' "$body" | runuser --user mayfly -- sh -c 'cat >"/var/lib/pond/ask/staging/$0" && mv "/var/lib/pond/ask/staging/$0" "/var/lib/pond/ask/requests/$0"' "$file" || failed "mayfly couldn't leave a request"
+  for _ in $(seq 60); do
+    answer="$(cat "/run/pond/results/$file" 2>/dev/null)"
+    [[ "$answer" == *"\"id\":\"$id\""* ]] && { printf '%s' "$answer"; return; }
+    sleep 1
+  done
+  failed "the helper didn't answer the request $id"
+}
+
+# The owner's shell, as vm/check.sh sees it from the home network. A VM has no tailnet, so the shell listens on every address and
+# lets the home network in, which only root can set, in a drop-in that a Pond has no use for.
+shell_check() {
+  local key
+  [[ "$(systemctl is-enabled sshd.service 2>&1)" != enabled ]] || failed "sshd is turned on by the image"
+  systemctl is-active --quiet pond-shell.service && failed "the shell runs before the owner asked for it"
+  mkdir --parents /etc/systemd/system/pond-shell.service.d
+  printf '[Service]\nEnvironment="POND_SHELL_LISTEN=::" "POND_SHELL_SOURCES=192.168.77.0/24,fe80::/10"\n' >/etc/systemd/system/pond-shell.service.d/check.conf
+  systemctl daemon-reload
+
+  # What isn't a key, and what only looks like a request, turns nothing on.
+  [[ "$(ask shell.json bad1 '{"id":"bad1","action":"enable","keys":["command=\"reboot\" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcH"]}')" == *'"ok":false'* ]] || failed "the helper took a key with options"
+  [[ ! -e /var/lib/pond/shell/authorized_keys ]] || failed "a key that was refused is in place"
+  runuser --user mayfly -- sh -c 'printf "%s" "{\"id\":\"link1\",\"action\":\"restart\"}" >/var/home/mayfly/evil.json && ln -s /var/home/mayfly/evil.json /var/lib/pond/ask/staging/power.json && mv /var/lib/pond/ask/staging/power.json /var/lib/pond/ask/requests/power.json'
+  for _ in $(seq 30); do [[ -e /var/lib/pond/ask/requests/power.json || -L /var/lib/pond/ask/requests/power.json ]] || break; sleep 1; done
+  [[ ! -L /var/lib/pond/ask/requests/power.json ]] || failed "the helper left a request that was a link"
+  [[ ! -e /run/pond/results/power.json ]] || failed "the helper answered a request that was a link"
+  say "shell refuses what isn't a key, and a request that is a link"
+
+  key="$(heard shell)"
+  [[ "$(ask shell.json on1 "{\"id\":\"on1\",\"action\":\"enable\",\"keys\":[\"$key\"]}")" == *'"ok":true'* ]] || failed "the helper didn't turn the shell on"
+  for _ in $(seq 60); do
+    systemctl is-active --quiet pond-shell.service && ss --no-header --listening --tcp --numeric | awk '$4 ~ /:22$/ { found = 1 } END { exit !found }' && break
+    sleep 1
+  done
+  if ! systemctl is-active --quiet pond-shell.service; then
+    journalctl --boot --no-pager --unit pond-shell.service | tail --lines 30
+    failed "the shell didn't start"
+  fi
+  # The same lights Mayfly shows, with the shell's state: it reads this file, as mayfly.
+  for _ in $(seq 40); do
+    [[ "$(runuser --user mayfly -- node-24 --eval 'try { console.log(JSON.parse(require("node:fs").readFileSync("/run/pond/status.json", "utf8")).shell.running) } catch { console.log("none") }')" == true ]] && break
+    sleep 1
+  done
+  [[ "$(runuser --user mayfly -- node-24 --eval 'console.log(JSON.parse(require("node:fs").readFileSync("/run/pond/status.json", "utf8")).shell.keys.length)')" == 1 ]] || failed "mayfly can't read that the shell is on, with one key"
+  say "shell on, and status tells mayfly so"
+  listeners
+  word shelled
+
+  [[ "$(ask shell.json off1 '{"id":"off1","action":"disable"}')" == *'"ok":true'* ]] || failed "the helper didn't turn the shell off"
+  for _ in $(seq 30); do systemctl is-active --quiet pond-shell.service || break; sleep 1; done
+  systemctl is-active --quiet pond-shell.service && failed "the shell runs after the owner turned it off"
+  [[ ! -e /var/lib/pond/shell/authorized_keys ]] || failed "the owner's key is still in place"
+  say "shell off"
+  listeners
+}
+
 # greenboot's verdict on this boot: its checks ran, and the boot counts as complete.
 health_check() {
   for _ in $(seq 180); do
@@ -189,6 +267,7 @@ EOF
   if [[ -e /run/pond/recovery ]] || systemctl is-active --quiet pond-recovery.service; then failed "the recovery page stayed open"; fi
   say "recovery page closed"
   listeners
+  shell_check
   word checked
   touch "$STATE/rebooted"
   say "rebooting"
@@ -206,6 +285,8 @@ else
   # Kept in /var, and put back at boot even if a rollback took /etc back.
   timezone_is Asia/Tokyo JST
   say "timezone after the reboot $(timedatectl show --property=Timezone --value), updates switch at $(timer_time)"
+  systemctl is-active --quiet pond-shell.service && failed "the shell runs after a reboot, with no key given"
+  say "shell after the reboot $(systemctl is-active pond-shell.service)"
   say "setup page $(systemctl is-active pond-setup.service)"
   say "mdns $(systemctl is-active avahi-daemon.service)"
   listeners
