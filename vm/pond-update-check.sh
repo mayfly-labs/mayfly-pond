@@ -57,8 +57,12 @@ case "$step" in
     [[ "$(kind)" == original ]] || failed "the first boot is of the $(kind) image"
     health_check
     say "original image $(digest booted)"
+    # The Pond's policy refuses what is not its own signed image, an archive on a disk too, and rightly: for these loads alone the
+    # test gives Podman a policy of its own that takes them.
+    printf '{"default": [{"type": "insecureAcceptAnything"}]}\n' >/run/pond-update-check-policy.json
     for kind in good bad; do
-      podman load --quiet --input "/dev/disk/by-id/virtio-$kind" >/dev/null || failed "the update disk for the $kind image didn't load"
+      podman load --quiet --signature-policy /run/pond-update-check-policy.json --input "/dev/disk/by-id/virtio-$kind" >/dev/null 2>"$STATE/load.log" \
+        || failed "the update disk for the $kind image didn't load: $(tail --lines 3 "$STATE/load.log")"
     done
     say "images loaded"
     echo good >"$STATE/step"
