@@ -42,10 +42,12 @@ health_check() {
 # What greenboot did on this boot and the ones before, for the console, where CI keeps it: its verdict, what GRUB counts, and what
 # bootc says is booted, staged and to go back to. A rollback that doesn't come is only explained by this.
 what_greenboot_did() {
+  local which=("$@")
+  [[ "${#which[@]}" -gt 0 ]] || which=(-4 -3 -2 -1 0)
   echo "POND-UPDATE-DIAGNOSTICS grubenv: $(grub2-editenv list 2>&1 | tr '\n' ' ')"
   echo "POND-UPDATE-DIAGNOSTICS bootc: $(bootc status --format=json 2>&1 | node-24 --eval 'let t = ""; process.stdin.on("data", (c) => (t += c)).on("end", () => { try { const s = JSON.parse(t).status; console.log(JSON.stringify({ booted: s.booted?.image?.image?.image, bootedDigest: s.booted?.image?.imageDigest, staged: s.staged?.image?.imageDigest, rollback: s.rollback?.image?.imageDigest, rollbackQueued: s.rollbackQueued })); } catch (e) { console.log(t.slice(0, 300)); } });')"
   local boot
-  for boot in -4 -3 -2 -1 0; do
+  for boot in "${which[@]}"; do
     journalctl --boot "$boot" --no-pager --quiet --output cat --unit 'greenboot*' --unit 'redboot*' --unit ostree-finalize-staged.service 2>/dev/null \
       | sed "s/^/POND-UPDATE-DIAGNOSTICS boot $boot: /" | tail --lines 25
   done
@@ -97,6 +99,10 @@ case "$step" in
         echo "$boots" >"$STATE/bad-boots"
         say "bad boot $boots: its health check fails"
         what_greenboot_did
+        # Again once greenboot has had time to finish this boot, which is where it says what it does when the counter has run out.
+        sleep 45
+        say "greenboot, once it had finished this boot"
+        what_greenboot_did 0
         ;;
       good)
         health_check
