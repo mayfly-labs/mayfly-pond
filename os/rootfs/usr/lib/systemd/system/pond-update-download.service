@@ -6,3 +6,6 @@ After=network-online.target
 [Service]
 Type=oneshot
 ExecStart=/usr/bin/bootc upgrade --download-only --quiet
+# The images the next Mayfly pins, pulled as mayfly while there is a network, so its apps run if there is none after the update. Not a
+# reason to fail the download: prepull.mts says what it couldn't pull, and Mayfly pulls it when it needs it.
+ExecStartPost=-/usr/bin/node-24 /usr/lib/pond/prepull.mts

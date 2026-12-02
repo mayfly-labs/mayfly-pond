@@ -7,4 +7,5 @@ After=network-online.target
 Type=oneshot
 # What the two timers do, one after the other: download the next image, and switch to it if it is one that hasn't failed here.
 ExecStart=/usr/bin/bootc upgrade --download-only --quiet
+ExecStart=-/usr/bin/node-24 /usr/lib/pond/prepull.mts
 ExecStart=/usr/bin/systemctl start pond-update-apply.service

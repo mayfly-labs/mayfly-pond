@@ -162,6 +162,20 @@ recovery_after() {
   systemctl restart pond-recovery-watch.service
 }
 
+# What the update does with the images the next Mayfly pins, tried with a list of its own in place of a staged image's: a real
+# image, Dex's, is pulled as mayfly and is there after; a list with anything else in it pulls nothing and fails nothing.
+prepull_works() {
+  local dex="ghcr.io/dexidp/dex:v2.46.1@sha256:65b72ca0f4b0bf6d4ada84ec21da8851782563404ac7b8f926923d27ceced9ab" pulled
+  printf '["%s"]\n' "$dex" >/run/pond-prepull-list.json
+  pulled="$(POND_PREPULL_LIST=/run/pond-prepull-list.json timeout 900 node-24 /usr/lib/pond/prepull.mts 2>&1)" || failed "the pre-pull failed: ${pulled: -300}"
+  as_mayfly podman image exists "$dex" || failed "the image the list names isn't there for mayfly after the pre-pull: ${pulled: -300}"
+  say "pre-pull: $(tail --lines 1 <<<"$pulled")"
+  printf '["%s", "--root=/tmp/x/y@sha256:%s"]\n' "$dex" "$(printf 'a%.0s' $(seq 64))" >/run/pond-prepull-list.json
+  pulled="$(POND_PREPULL_LIST=/run/pond-prepull-list.json node-24 /usr/lib/pond/prepull.mts 2>&1)" || failed "a bad list failed the pre-pull, which must fail nothing"
+  [[ "$pulled" == *"isn't an image pinned by digest"* ]] || failed "a list with a bad entry wasn't refused: ${pulled: -300}"
+  say "pre-pull refuses a list with an entry that is no pinned image"
+}
+
 # The Pond's update, as its timer does it: download the image its channel names, and don't switch to it. Then an image from
 # anywhere else, which the container policy refuses before it fetches a layer.
 updates_work() {
@@ -214,6 +228,7 @@ EOF
   # the Pond carries, and the policy refuses every other registry's image. bootc won't update at all from a system whose policy
   # accepts anything by default, so this fails if the default ever does again.
   updates_work
+  prepull_works
   # What a VM shows on its screen, for vm/check.sh to set the Pond up with from outside: once the setup page answers, the code,
   # at pond.local and at the box's own address on the home network, which vm/appliance.sh can't read off the screen's picture.
   code="$(cat /var/lib/pond/setup-code)"
