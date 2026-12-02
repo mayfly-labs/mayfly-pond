@@ -103,6 +103,8 @@ shell_check() {
   say "shell rules $(firewall-cmd --zone=pond --list-rich-rules 2>&1 | tr '\n' ' ')"
   journalctl --boot --no-pager --output cat --unit pond-shell.service | tail --lines 12 | sed 's/^/POND-CHECK shell journal: /'
   say "shell zone $(firewall-cmd --get-active-zones 2>&1 | tr '\n' ' ')"
+  nft list chain inet firewalld filter_IN_pond_allow 2>&1 | sed 's/^/POND-CHECK shell nft: /'
+  nft list chain inet firewalld filter_IN_pond 2>&1 | sed 's/^/POND-CHECK shell nft: /'
   listeners
   word shelled
 
