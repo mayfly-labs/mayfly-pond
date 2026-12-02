@@ -47,6 +47,8 @@ You need a [Tailscale](https://tailscale.com) account with its app on your phone
 
 When the page says the Pond is ready, nothing on it listens on your home network any more, and the screen shows where Mayfly is on your tailnet and how the Pond is doing.
 
+**A shell, if you want to look inside.** A Pond is yours, so you can open a root shell on it. It is off until you ask, and while it is off nothing listens. In Mayfly's Settings, under General, paste the public key of an SSH key from your computer, one a line, into Shell and turn it on. Then, from a computer on your tailnet, run the command Settings shows, `ssh root@` and the Pond's name. It takes keys only, no password, and listens on your tailnet and nowhere else. Settings shows the fingerprint of each key it takes, so you can see one you didn't give. Turn it off when you are done. The same page shows how the Pond is doing, and has Update now, Restart and Shut down.
+
 **Updates.** A Pond follows the release channel `stable`. It looks for a new image three times a day, and switches to it at 03:00 in the time zone your phone was in when you set the Pond up (UTC if it never said): the screen says when. Once an update has been downloaded, a power cut before then doesn't switch it. If the new image fails its health check three times, the Pond goes back to the one before, writes down the one that failed, and doesn't switch to it again.
 
 **If something looks wrong:**
@@ -106,7 +108,7 @@ The image is safe only if it does what the design says and nothing else. So the 
 | The setup page, the screen, the recovery page and the update guard do what they say | `npm test`: 59 tests, among them the setup page's server run on a port of its own |
 | Shell scripts, TypeScript, commit messages | shellcheck, `tsc` with `strict`, Conventional Commits, no assistant trailers |
 
-Not yet: nothing has booted on a Pi, and the aarch64 image is built and held to policy but has never booted. The build isn't reproducible, since its packages are the day's Fedora. The owner has imported the appliance into VirtualBox on Windows and set it up, and nobody has into VMware. CI proves a Pond switches to an image and rolls back from a failing one, but not the 03:00 timer's own switch, and not that a recovered Pond joins a tailnet again, since CI has none: the recovery page is proven up to the code. The Pond has no backups, and no way yet to restore onto a new box. No test has run on a real Pi, or a real phone.
+Not yet: nothing has booted on a Pi, and the aarch64 image is built and held to policy but has never booted. The build isn't reproducible, since its packages are the day's Fedora. The owner has imported the appliance into VirtualBox on Windows and set it up, and nobody has into VMware. CI proves a Pond switches to an image and rolls back from a failing one, but not the 03:00 timer's own switch, and not that a recovered Pond joins a tailnet again, since CI has none: the recovery page is proven up to the code. The Pond has no backups, and no way yet to restore onto a new box: your apps' data stays on it, and the shell can copy it out by hand. No test has run on a real Pi, or a real phone.
 
 ## License
 
