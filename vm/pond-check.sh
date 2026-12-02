@@ -205,7 +205,8 @@ back_up() {
     [[ -s "$data/backup-status.json" ]] && break
     sleep 1
   done
-  backup_status="$(cat "$data/backup-status.json" 2>/dev/null)"
+  # On one line, however Mayfly lays its file out, to match against and to say in full.
+  backup_status="$(node-24 --eval 'console.log(JSON.stringify(JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"))))' "$data/backup-status.json" 2>/dev/null)"
   [[ -n "$backup_status" ]] || failed "$1: Mayfly wrote nothing in two minutes; unit $(systemctl is-active pond-backup.service); $(s3_said); restic: $(pgrep --list-full restic | head --lines 2 | cut --characters 1-160)"
   for _ in $(seq 60); do
     [[ "$(systemctl is-active pond-backup.service)" != activating ]] && break
