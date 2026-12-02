@@ -64,14 +64,14 @@ ask() {
   failed "the helper didn't answer the request $id"
 }
 
-# The owner's shell, as vm/check.sh sees it from the home network. A VM has no tailnet, so the shell listens on every address and
-# lets the home network in, which only root can set, in a drop-in that a Pond has no use for.
+# The owner's shell, as vm/check.sh sees it from the home network. A VM has no tailnet, so the shell listens on every address, IPv4
+# and IPv6 apart as sshd keeps them, and lets the home network in, which only root can set, in a drop-in that a Pond has no use for.
 shell_check() {
   local key
   [[ "$(systemctl is-enabled sshd.service 2>&1)" != enabled ]] || failed "sshd is turned on by the image"
   systemctl is-active --quiet pond-shell.service && failed "the shell runs before the owner asked for it"
   mkdir --parents /etc/systemd/system/pond-shell.service.d
-  printf '[Service]\nEnvironment="POND_SHELL_LISTEN=::" "POND_SHELL_SOURCES=192.168.77.0/24,fe80::/10"\n' >/etc/systemd/system/pond-shell.service.d/check.conf
+  printf '[Service]\nEnvironment="POND_SHELL_LISTEN=0.0.0.0,::" "POND_SHELL_SOURCES=192.168.77.0/24,fe80::/10"\n' >/etc/systemd/system/pond-shell.service.d/check.conf
   systemctl daemon-reload
 
   # What isn't a key, and what only looks like a request, turns nothing on.
@@ -101,10 +101,7 @@ shell_check() {
   [[ "$(runuser --user mayfly -- node-24 --eval 'console.log(JSON.parse(require("node:fs").readFileSync("/run/pond/status.json", "utf8")).shell.keys.length)')" == 1 ]] || failed "mayfly can't read that the shell is on, with one key"
   say "shell on, and status tells mayfly so"
   say "shell rules $(firewall-cmd --zone=pond --list-rich-rules 2>&1 | tr '\n' ' ')"
-  journalctl --boot --no-pager --output cat --unit pond-shell.service | tail --lines 12 | sed 's/^/POND-CHECK shell journal: /'
-  say "shell zone $(firewall-cmd --get-active-zones 2>&1 | tr '\n' ' ')"
-  nft list chain inet firewalld filter_IN_pond_allow 2>&1 | sed 's/^/POND-CHECK shell nft: /'
-  nft list chain inet firewalld filter_IN_pond 2>&1 | sed 's/^/POND-CHECK shell nft: /'
+  journalctl --boot --no-pager --output cat --unit pond-shell.service | tail --lines 6 | sed 's/^/POND-CHECK shell journal: /'
   listeners
   word shelled
 

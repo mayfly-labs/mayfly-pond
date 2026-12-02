@@ -241,8 +241,6 @@ said "shell on"
 # What a connection to port 22 meets, said plainly: a banner, a refusal, or silence, which a firewall that drops makes.
 probe="$(timeout 10 ncat --wait 5 "$ipv4" 22 </dev/null 2>&1 | head --bytes 80 | tr '\r\n' '  ')" || true
 echo "port 22 at $ipv4 answers: ${probe:-nothing}"
-ip -4 neighbour show dev lan | sed 's/^/  neighbour: /'
-nmap -n -Pn -sT -p 22,80 "$ipv4" | sed 's/^/  nmap: /'
 reachable "22" ""
 [[ "$(ssh_to /tmp/owner-key "$ipv4" 'id --user; getenforce')" == $'0\nEnforcing' ]] || die "The owner's key didn't open a root shell on an enforcing Pond"
 echo "the owner's key opens a root shell, with SELinux enforcing"
