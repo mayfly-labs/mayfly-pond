@@ -162,6 +162,21 @@ recovery_after() {
   systemctl restart pond-recovery-watch.service
 }
 
+# What the update asks of Mayfly before it reboots: the state kept as it is, for an older Mayfly to put back after a rollback. Asked
+# on Mayfly's socket as the update does, and found in Mayfly's own folder, written by Mayfly, with its version.
+save_state_works() {
+  local socket answer file owned
+  socket="/run/user/$(id --user mayfly)/mayfly/control.sock"
+  answer="$(curl --silent --max-time 30 --request POST --unix-socket "$socket" http://pond/save-state)"
+  [[ "$answer" == *'"saved":true'* ]] || failed "Mayfly didn't keep its state when asked: ${answer:-nothing}"
+  file="$(find /var/home/mayfly/.local/state/mayfly -name 'state.json.before-update' 2>/dev/null | head --lines 1)"
+  [[ -n "$file" ]] || failed "no copy of the state is kept after Mayfly said it kept one"
+  owned="$(stat --format '%U %a' "$file")"
+  [[ "$owned" == "mayfly 600" ]] || failed "the copy is owned and moded '$owned', not mayfly's own and private"
+  [[ "$(node-24 --eval 'console.log(JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")).version)' "$file")" == 1 ]] || failed "the copy doesn't say which version of Mayfly wrote it"
+  say "state kept before an update: $file"
+}
+
 # What the update does with the images the next Mayfly pins, tried with a list of its own in place of a staged image's: a real
 # image, Dex's, is pulled as mayfly and is there after; a list with anything else in it pulls nothing and fails nothing.
 prepull_works() {
@@ -229,6 +244,7 @@ EOF
   # accepts anything by default, so this fails if the default ever does again.
   updates_work
   prepull_works
+  save_state_works
   # What a VM shows on its screen, for vm/check.sh to set the Pond up with from outside: once the setup page answers, the code,
   # at pond.local and at the box's own address on the home network, which vm/appliance.sh can't read off the screen's picture.
   code="$(cat /var/lib/pond/setup-code)"

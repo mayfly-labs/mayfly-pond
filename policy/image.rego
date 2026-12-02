@@ -176,6 +176,17 @@ deny contains msg if {
 
 # The image
 
+# What the Pond pulls before it switches to a new Mayfly: Mayfly's own list of the images it pins.
+deny contains msg if {
+	not images_listed
+	msg := "usr/lib/mayfly/images.json is missing: the Mayfly in the image must list the images it pins"
+}
+
+images_listed if {
+	some file in input.files
+	file.path == "usr/lib/mayfly/images.json"
+}
+
 deny contains msg if {
 	input.config.Labels["containers.bootc"] != "1"
 	msg := "the image must be a bootc image, labelled containers.bootc=1"

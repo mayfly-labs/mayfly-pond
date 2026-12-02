@@ -24,7 +24,7 @@ units := array.concat(
 
 privileged := [file(path, 2541) | some path in image.setid_files] # 0o4755
 
-ours := [file("usr/lib/pond/setup.mts", 420), file("usr/lib/mayfly/mayfly-pond.mjs", 420), file(image.zone_file, 420)]
+ours := [file("usr/lib/pond/setup.mts", 420), file("usr/lib/mayfly/mayfly-pond.mjs", 420), file("usr/lib/mayfly/images.json", 420), file(image.zone_file, 420)]
 
 good := {
 	"config": {
@@ -174,6 +174,10 @@ test_the_owners_shell_runs_only_with_a_key_and_the_ponds_settings if {
 
 test_the_shell_is_not_turned_on_by_the_image if {
 	refuses(with_file(link("etc/systemd/system/multi-user.target.wants/sshd.socket", "/usr/lib/systemd/system/sshd.socket")))
+}
+
+test_the_mayfly_in_the_image_lists_the_images_it_pins if {
+	refuses(without_file("usr/lib/mayfly/images.json"))
 }
 
 test_authorized_keys_are_refused if {

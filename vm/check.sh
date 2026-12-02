@@ -138,6 +138,8 @@ step "Updates: a signed image downloads, and no other registry's is taken"
 await "pod started" 420
 await "updates checked" 900
 said "update downloaded"
+said "pre-pull"
+said "state kept"
 said "images from other registries"
 
 step "Before setup, pond.local answers with the setup page"

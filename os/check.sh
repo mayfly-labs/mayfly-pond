@@ -44,21 +44,20 @@ step "The Mayfly it pins was built by Mayfly's own CI"
 gh attestation verify "oci://$mayfly" --repo "$MAYFLY_REPOSITORY" >/dev/null
 echo "attested by $MAYFLY_REPOSITORY"
 
-# Mayfly's CI says which Podman its integration tests ran on, at the commit its image was built from. A Pond ships no other.
+# Mayfly's CI puts the Podman its integration tests ran on in a label of the image, which the attestation above vouches for. A Pond
+# ships no other.
 step "The image's Podman is the one its Mayfly was tested on"
 podman pull --quiet "$mayfly" >/dev/null
-label() { podman image inspect --format "{{index .Labels \"org.opencontainers.image.$1\"}}" "$mayfly"; }
-repository="$(label source)"
-revision="$(label revision)"
+label() { podman image inspect --format "{{index .Labels \"$1\"}}" "$mayfly"; }
+repository="$(label org.opencontainers.image.source)"
 if [[ "$repository" != "https://github.com/$MAYFLY_REPOSITORY" ]]; then
   echo "The Mayfly image says it comes from ${repository:-nowhere}, not https://github.com/$MAYFLY_REPOSITORY."
   exit 1
 fi
-tested="$(curl --fail --silent --show-error "${repository/github.com/raw.githubusercontent.com}/$revision/.github/workflows/ci.yml" |
-  sed --quiet --regexp-extended 's|.*quay\.io/podman/stable:v([0-9.]+)@sha256:.*|\1|p')"
+tested="$(label org.mayfly.pond.podman-tested)"
 ours="$(podman run --rm --entrypoint rpm "$IMAGE" --query --queryformat '%{VERSION}' podman)"
-if ! grep --quiet --line-regexp --fixed-strings "$ours" <<<"$tested"; then
-  echo "The Pond has Podman $ours, and Mayfly at $revision was tested on: ${tested:-no Podman this check can read}."
+if [[ "$tested" != "$ours" ]]; then
+  echo "The Pond has Podman $ours, and Mayfly at $(label org.opencontainers.image.revision) was tested on: ${tested:-no Podman its image says}."
   echo "Move Mayfly's tests to Podman $ours, then pin here the Mayfly image its CI publishes."
   exit 1
 fi
