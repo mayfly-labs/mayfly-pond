@@ -2,7 +2,7 @@
 # Boots out/pond.qcow2 and has it update as a Pond does, which nothing else here has done: it switches to a good update and stays,
 # then to an update that fails its health check, which greenboot rolls back after its tries, and the Pond has written down the
 # image that failed and won't switch to it again. The updates are two images built here from the Pond under test, put in the VM
-# on a second disk. Run it after vm/disk.sh, with the image built: vm/update-check.sh [image]
+# on disks of their own. Run it after vm/disk.sh, with the image built: vm/update-check.sh [image]
 set -euo pipefail
 # shellcheck source=lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
@@ -16,8 +16,11 @@ if ! inside; then
   for kind in good bad; do
     podman build --quiet --build-arg "BASE=$IMAGE" --build-arg "KIND=$kind" --file "$VM/updates.Containerfile" --tag "localhost/pond-$kind" "$VM" >/dev/null
   done
-  rm -f "$OUT/pond-updates.tar"
-  podman save --quiet --format docker-archive --multi-image-archive --output "$OUT/pond-updates.tar" localhost/pond-good localhost/pond-bad
+  # One archive of each, in the format the installer's disk uses, which the Pond's Podman reads from a disk as it is.
+  for kind in good bad; do
+    rm -f "$OUT/pond-$kind.tar"
+    podman save --quiet --format oci-archive --output "$OUT/pond-$kind.tar" "localhost/pond-$kind"
+  done
   enter "${ARGS[@]}"
 fi
 
@@ -57,7 +60,8 @@ step "The Pond boots as built, and takes in two updates from a disk"
 qemu-system-x86_64 -machine q35,accel=kvm -cpu host -smp 2 -m 2048 -display none -nic none \
   -chardev file,id=console,path=update.log,append=on -serial chardev:console \
   -drive if=none,id=pond,file=update.qcow2,cache=unsafe -device virtio-blk-pci,drive=pond,bootindex=1 \
-  -drive if=none,id=image,file=pond-updates.tar,format=raw,readonly=on -device virtio-blk-pci,drive=image,serial=image \
+  -drive if=none,id=good,file=pond-good.tar,format=raw,readonly=on -device virtio-blk-pci,drive=good,serial=good \
+  -drive if=none,id=bad,file=pond-bad.tar,format=raw,readonly=on -device virtio-blk-pci,drive=bad,serial=bad \
   -smbios "type=11,value=io.systemd.credential.binary:systemd.extra-unit.pond-update-check.service=$(base64 --wrap=0 /vm/pond-update-check.service)" \
   -smbios "type=11,value=io.systemd.credential.binary:systemd.unit-dropin.multi-user.target~pond-update-check=$(printf '[Unit]\nWants=pond-update-check.service\n' | base64 --wrap=0)" \
   -smbios "type=11,value=io.systemd.credential.binary:pond-update-check=$(base64 --wrap=0 /vm/pond-update-check.sh)" &

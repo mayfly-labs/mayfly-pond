@@ -57,7 +57,9 @@ case "$step" in
     [[ "$(kind)" == original ]] || failed "the first boot is of the $(kind) image"
     health_check
     say "original image $(digest booted)"
-    podman load --quiet --input /dev/disk/by-id/virtio-image >/dev/null || failed "the VM's second disk didn't load"
+    for kind in good bad; do
+      podman load --quiet --input "/dev/disk/by-id/virtio-$kind" >/dev/null || failed "the update disk for the $kind image didn't load"
+    done
     say "images loaded"
     echo good >"$STATE/step"
     switch_to pond-good
