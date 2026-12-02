@@ -182,6 +182,34 @@ reachable "" ""
 if getent hosts pond.local >/dev/null; then die "pond.local still resolves"; fi
 echo "pond.local no longer resolves"
 
+# This Pond joined no tailnet, so it is signed out of Tailscale, as one whose key expired is: it opens its page again, which takes
+# the owner's recovery code in place of a setup code. Mayfly says no code is one here, as no device has paired to be given one.
+step "A Pond signed out of Tailscale opens its page for the recovery code, and closes it again"
+said_from_here
+tell_pond recover
+await "recovery page open, and the screen says so" 300
+said "recovery page"
+for _ in $(seq 30); do
+  getent ahostsv4 pond.local >/dev/null && break
+  sleep 1
+done
+getent ahostsv4 pond.local >/dev/null || die "pond.local didn't resolve while the recovery page was open"
+curl --fail --silent --show-error --max-time 5 http://pond.local/ | grep --only-matching '<title>.*</title>' || die "No page at http://pond.local/ for the recovery code"
+[[ "$(curl --fail --silent --max-time 5 http://pond.local/mode | jq --raw-output .recovery)" == true ]] || die "The page isn't the recovery page"
+status="$(curl --silent --output /dev/null --write-out '%{http_code}' --data '{"code":"AAAAA-BBBBB-CCCCC-DDDDD"}' http://pond.local/code)"
+[[ "$status" == 403 ]] || die "A wrong recovery code got $status, not 403"
+status="$(curl --silent --output /dev/null --write-out '%{http_code}' --data "{\"code\":\"$setup_code\"}" http://pond.local/code)"
+[[ "$status" == 403 ]] || die "The first setup code got $status on the recovery page, not 403"
+echo "the recovery page is up, and takes no setup code and no wrong recovery code"
+said "listens"
+reachable "80" ""
+tell_pond recovered
+await "recovery page closed" 300
+said "recovery page closed"
+reachable "" ""
+if getent hosts pond.local >/dev/null; then die "pond.local still resolves after the recovery page closed"; fi
+echo "the recovery page closed, and nothing answers again"
+
 step "After a reboot, the pod is back, setup stays done, and the health check still passes"
 said_from_here
 tell_pond checked

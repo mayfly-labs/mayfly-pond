@@ -61,6 +61,15 @@ network_after_firewall() {
   say "network up after the firewall"
 }
 
+# How long a Pond signed out of Tailscale waits before it opens its page for the recovery code, in seconds, from now on: a drop-in
+# in /etc, which a reboot keeps, and the watcher started again to read it.
+recovery_after() {
+  mkdir --parents /etc/systemd/system/pond-recovery-watch.service.d
+  printf '[Service]\nEnvironment=POND_RECOVERY_AFTER_S=%s\n' "$1" >/etc/systemd/system/pond-recovery-watch.service.d/check.conf
+  systemctl daemon-reload
+  systemctl restart pond-recovery-watch.service
+}
+
 # The Pond's update, as its timer does it: download the image its channel names, and don't switch to it. Then an image from
 # anywhere else, which the container policy refuses before it fetches a layer.
 updates_work() {
@@ -121,11 +130,40 @@ EOF
   say "screen shows the setup page at pond.local and $address"
   listeners
   say "ready before setup"
+  # A Pond signed out of Tailscale after setup opens its page again for the recovery code, and this one is: no tailnet is joined
+  # here. So that nothing opens while vm/check.sh looks at what a Pond does once setup is done, the wait before it opens is a day,
+  # in /etc, which this boot and the next keep. The recovery step below makes it seconds, then a day again.
+  recovery_after 86400
   word scanned
   touch /var/lib/pond/setup-done
   systemctl stop pond-setup.service
   listeners
   say "setup marked done"
+  word recover
+  # The page opens for the recovery code: its flag, the unit, and the screen's words, which the Pond reads off Tailscale's state.
+  recovery_after 5
+  for _ in $(seq 120); do
+    [[ -e /run/pond/recovery ]] && systemctl is-active --quiet pond-recovery.service && break
+    sleep 1
+  done
+  systemctl is-active --quiet pond-recovery.service || failed "a Pond signed out of Tailscale didn't open its page for the recovery code"
+  for _ in $(seq 60); do
+    grep --quiet --fixed-strings "Bring this Pond back to your tailnet" /etc/issue.d/pond.issue 2>/dev/null && break
+    sleep 1
+  done
+  grep --quiet --fixed-strings "Bring this Pond back to your tailnet" /etc/issue.d/pond.issue || failed "The screen doesn't say how to bring the Pond back"
+  say "recovery page open, and the screen says so"
+  listeners
+  word recovered
+  # And closes again, as when the box is back on a tailnet: the same rule with a day to wait.
+  recovery_after 86400
+  for _ in $(seq 60); do
+    [[ ! -e /run/pond/recovery ]] && ! systemctl is-active --quiet pond-recovery.service && break
+    sleep 1
+  done
+  if [[ -e /run/pond/recovery ]] || systemctl is-active --quiet pond-recovery.service; then failed "the recovery page stayed open"; fi
+  say "recovery page closed"
+  listeners
   word checked
   touch "$STATE/rebooted"
   say "rebooting"
