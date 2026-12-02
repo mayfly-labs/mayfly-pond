@@ -10,6 +10,10 @@ set -uo pipefail
 readonly STATE=/var/lib/pond-update-check
 readonly FAILED_IMAGES=/var/lib/pond/failed-images
 
+# The kernel prints to the console this script's words go to, and has printed over the middle of a line vm/ waits for: from here
+# on it prints only what is worse than a notice. Its log keeps the rest.
+dmesg --console-level warn
+
 say() { echo "POND-UPDATE $*"; }
 
 failed() {
