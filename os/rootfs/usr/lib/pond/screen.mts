@@ -4,11 +4,11 @@
 // as it is, colours included, under kmscon, and has agetty print it again. It shows no secret but the setup code, which works
 // only before setup, from the home network.
 import { execFile } from "node:child_process";
-import { existsSync } from "node:fs";
-import { mkdir, readFile, rename, statfs, writeFile } from "node:fs/promises";
+import { constants, existsSync } from "node:fs";
+import { mkdir, open, readFile, rename, statfs, writeFile } from "node:fs/promises";
 import { request, type RequestOptions } from "node:http";
 import { promisify } from "node:util";
-import { diskCheck, healthCheck, homeAddress, logoOf, screen, tailscaleCheck, timeOfDay, updatesCheck, type BootcStatus, type Check, type View } from "./screen-view.mts";
+import { backupCheck, diskCheck, healthCheck, homeAddress, logoOf, screen, tailscaleCheck, timeOfDay, updatesCheck, type BootcStatus, type Check, type View } from "./screen-view.mts";
 import { FLAG } from "./recovery-rules.mts";
 import { PAGE_PORT } from "./setup-flow.mts";
 import { fingerprintsOf, shellStatus } from "./shell-rules.mts";
@@ -29,6 +29,9 @@ const ISSUE = "/etc/issue.d/pond.issue";
 const STATUS = "/run/pond/status.json";
 const SHELL_KEYS = "/var/lib/pond/shell/authorized_keys";
 const WELCOME = "/usr/lib/pond/welcome.ans";
+// What Mayfly writes in its own folder when a backup ends.
+const BACKUP = "/var/home/mayfly/.local/state/mayfly/backup-status.json";
+const BACKUP_MOST = 4096;
 const EVERY_MS = 10_000;
 
 /** Reads how the Pond is doing now, for the screen and for Mayfly. Each part that doesn't answer in time counts as on its way. */
@@ -48,9 +51,10 @@ async function view(): Promise<{ readonly view: View; readonly status: PondStatu
   const answering = await mayflyAnswers();
   const disk = await statfs("/var");
   const bootc = JSON.parse((await output("bootc", ["status", "--format=json"])) || "{}") as BootcStatus;
+  const timezone = (await output("timedatectl", ["show", "--property=Timezone", "--value"])).trim();
   const checks: Check[] = [
     tailscaleCheck(status),
-    answering ? { name: "Mayfly", light: "ok", text: "answering" } : { name: "Mayfly", light: "bad", text: "not answering yet" },
+    answering ? { name: "Mayfly", light: "ok", text: "Answering." } : { name: "Mayfly", light: "bad", text: "Not answering yet." },
     healthCheck((await output("systemctl", ["show", "--property=ActiveState", "--value", "greenboot-healthcheck.service"])).trim()),
     updatesCheck(
       bootc,
@@ -58,6 +62,7 @@ async function view(): Promise<{ readonly view: View; readonly status: PondStatu
       (await output("systemctl", ["show", "--property=Result", "--value", "pond-update-download.service"])).trim() || "success",
       stagedHasFailed(bootc, await failedImages()),
     ),
+    backupCheck(await lastBackup(), timezone),
     diskCheck(disk.bavail * disk.bsize, disk.blocks * disk.bsize),
   ];
   const pond = statusToWrite({
@@ -65,7 +70,7 @@ async function view(): Promise<{ readonly view: View; readonly status: PondStatu
     host: tailnet.joined ? tailnet.host : null,
     checks,
     shell: shellStatus(fingerprintsOf(await output("ssh-keygen", ["-l", "-f", SHELL_KEYS])), (await output("systemctl", ["is-active", "pond-shell.service"])).trim() === "active", tailnet.joined ? tailnet.host : null),
-    timezone: (await output("timedatectl", ["show", "--property=Timezone", "--value"])).trim(),
+    timezone,
   });
   // Signed out of its tailnet, the Pond opens its page on the home network again, for the recovery code: it shows where, once a
   // phone could open it, as before setup. No code is in the address: the owner has it.
@@ -81,6 +86,24 @@ async function writeStatus(status: PondStatus): Promise<void> {
   await mkdir("/run/pond", { recursive: true, mode: 0o755 });
   await writeFile(`${STATUS}.part`, JSON.stringify(status), { mode: 0o644 });
   await rename(`${STATUS}.part`, STATUS);
+}
+
+/**
+ * What Mayfly last wrote of a backup, or null where it has written nothing. The file is in a folder that is Mayfly's, and root
+ * reads it, so a link, anything but a file and a file too big for what it says are read as nothing it can tell from.
+ */
+async function lastBackup(): Promise<string | null> {
+  try {
+    const file = await open(BACKUP, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    try {
+      const found = await file.stat();
+      return found.isFile() && found.size <= BACKUP_MOST ? await file.readFile("utf8") : "";
+    } finally {
+      await file.close();
+    }
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "ENOENT" ? null : "";
+  }
 }
 
 /** The images that failed their health check on this Pond, which it never switches to again. */

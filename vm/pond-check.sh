@@ -9,6 +9,10 @@ set -uo pipefail
 
 readonly STATE=/var/lib/pond-check
 
+# The kernel prints to the console this script's words go to, and has printed over the middle of a line vm/ waits for: from here
+# on it prints only what is worse than a notice. Its log keeps the rest.
+dmesg --console-level warn
+
 say() { echo "POND-CHECK $*"; }
 
 failed() {
@@ -115,6 +119,31 @@ shell_check() {
   [[ "$(mayfly_signs_in_with)" == /usr/sbin/nologin ]] || failed "mayfly can still sign in with the shell off: its shell is $(mayfly_signs_in_with)"
   say "shell off"
   listeners
+}
+
+# What the screen says of the backups, once it says what's asked for.
+screen_backups() {
+  for _ in $(seq 40); do
+    grep --quiet "Backups .*$1" /etc/issue.d/pond.issue 2>/dev/null && return
+    sleep 1
+  done
+  failed "the screen doesn't say of the backups \"$1\": it says $(grep --text Backups /etc/issue.d/pond.issue)"
+}
+
+# The screen's service, as root and under SELinux, reads what Mayfly's user wrote of a backup in Mayfly's own folder, and follows
+# no link it finds there. The file is written here as Mayfly writes it.
+backup_light_works() {
+  local file=/var/home/mayfly/.local/state/mayfly/backup-status.json
+  screen_backups "None yet"
+  as_mayfly sh -c "printf '{\n  \"at\": %s000,\n  \"problem\": \"Fatal: refused\"\n}' \"\$(date +%s)\" >$file" || failed "mayfly couldn't write how a backup ended"
+  screen_backups "The last one failed"
+  as_mayfly sh -c "printf '{\n  \"at\": %s000,\n  \"problem\": null\n}' \"\$(date +%s)\" >$file" || failed "mayfly couldn't write how a backup ended"
+  screen_backups "Last done"
+  as_mayfly ln --symbolic --force /etc/shadow "$file" || failed "mayfly couldn't put a link where its backups' status goes"
+  screen_backups "Can't tell"
+  rm -f "$file"
+  screen_backups "None yet"
+  say "backup light: the screen follows what Mayfly wrote of the last backup, and no link in its place"
 }
 
 # greenboot's verdict on this boot: its checks ran, and the boot counts as complete.
@@ -393,6 +422,7 @@ EOF
   done
   grep --quiet --fixed-strings "Bring this Pond back to your tailnet" /etc/issue.d/pond.issue || failed "The screen doesn't say how to bring the Pond back"
   say "recovery page open, and the screen says so"
+  backup_light_works
   listeners
   word recovered
   # And closes again, as when the box is back on a tailnet: the same rule with a day to wait.

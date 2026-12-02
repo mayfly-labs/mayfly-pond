@@ -40,7 +40,7 @@ describe("which images failed on this Pond", () => {
   it("tells on the screen that an update is skipped because it failed here before", () => {
     const booted = { status: { booted: { image: { image: { image: "ghcr.io/mayfly-labs/pond:stable" }, timestamp: "2026-11-30T20:01:02Z" } }, staged: { image: { imageDigest: digest(2) } } } };
 
-    assert.match(updatesCheck(booted, "03:00 UTC", "success", true).text, /skipping an update that failed on this Pond before/);
-    assert.match(updatesCheck(booted, "03:00 UTC", "success", false).text, /an update waits for 03:00 UTC/);
+    assert.match(updatesCheck(booted, "03:00 UTC", "success", true).text, /Skipping an update that failed here/);
+    assert.match(updatesCheck(booted, "03:00 UTC", "success", false).text, /An update waits for 03:00 UTC/);
   });
 });

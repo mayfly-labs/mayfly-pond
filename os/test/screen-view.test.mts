@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { diskCheck, healthCheck, homeAddress, logoOf, screen, tailscaleCheck, timeOfDay, updatesCheck, type View } from "../rootfs/usr/lib/pond/screen-view.mts";
+import { backupCheck, diskCheck, healthCheck, homeAddress, logoOf, screen, tailscaleCheck, timeOfDay, updatesCheck, type View } from "../rootfs/usr/lib/pond/screen-view.mts";
 
 const welcome = readFileSync(new URL("../rootfs/usr/lib/pond/welcome.ans", import.meta.url), "utf8");
 const logo = logoOf(welcome);
@@ -57,15 +57,15 @@ describe("the Pond's screen", () => {
       for (const row of text.split("\n").slice(0, logo.length)) assert.ok([...row].length <= 40, `the logo alone, nothing beside it: ${row}`);
     }
     assert.match(shown(screen(noNetwork, logo)), /Waiting for the home network[^]*Bridged/);
-    assert.match(shown(screen(starting, logo)), /Starting the setup page/);
+    assert.match(shown(screen(starting, logo)), /Starting the setup page…/);
   });
 
-  it("after setup, shows where Mayfly is and how each part is doing, with a light for each, and never a setup code", () => {
+  it("after setup, shows where Mayfly is and how each part is doing, with a mark for each, and never a setup code", () => {
     const text = screen(status, logo);
 
     assert.ok(shown(text).includes("Mayfly is at https://pond.tail1a2b.ts.net:38099/"));
-    assert.match(shown(text), /● Tailscale {2}on your tailnet/);
-    assert.match(text, /\x1b\[38;2;248;113;113m●\x1b\[0m Mayfly/);
+    assert.match(shown(text), /✓ Tailscale {2}on your tailnet/);
+    assert.match(text, /\x1b\[38;2;248;113;113m✗\x1b\[0m Mayfly/);
     assert.doesNotMatch(text, /#[0-9A-Z]{4}-/);
   });
 
@@ -76,7 +76,7 @@ describe("the Pond's screen", () => {
     assert.ok(text.includes("http://192.168.1.23/"));
     assert.match(text, /Scan with a phone on this network/);
     assert.match(text, /recovery code/);
-    assert.doesNotMatch(text, /#[0-9A-Z]{4}-|where nothing answers/);
+    assert.doesNotMatch(text, /#[0-9A-Z]{4}-|Nothing answers there/);
     assert.match(shown(screen(status, logo)), /Scan with a phone on your tailnet/);
   });
 
@@ -97,9 +97,34 @@ describe("how each part of the Pond is doing", () => {
   it("says Tailscale is on, signed out or starting, and never names the owner's account", () => {
     const running = { BackendState: "Running", Self: { DNSName: "pond.tail1a2b.ts.net.", UserID: 1 }, User: { "1": { LoginName: "you@example.com" } }, CertDomains: ["pond.tail1a2b.ts.net"] };
 
-    assert.deepEqual(tailscaleCheck(running), { name: "Tailscale", light: "ok", text: "on your tailnet as pond.tail1a2b.ts.net" });
+    assert.deepEqual(tailscaleCheck(running), { name: "Tailscale", light: "ok", text: "Connected as pond.tail1a2b.ts.net." });
     assert.equal(tailscaleCheck({ BackendState: "NeedsLogin" }).light, "bad");
     assert.equal(tailscaleCheck({ BackendState: "Starting" }).light, "wait");
+  });
+
+  it("warns of a key that expires, and louder when it soon will", () => {
+    const now = Date.parse("2026-12-02T12:00:00Z");
+    const expiring = (KeyExpiry: string) => tailscaleCheck({ BackendState: "Running", Self: { DNSName: "pond.tail1a2b.ts.net.", KeyExpiry }, CertDomains: ["pond.tail1a2b.ts.net"] }, now);
+
+    assert.deepEqual(expiring("2027-05-31T12:00:00Z"), { name: "Tailscale", light: "wait", text: "Key expires in 180 days. Turn expiry off in Machines." });
+    assert.equal(expiring("2026-12-16T12:00:00Z").light, "bad");
+    assert.match(expiring("2026-12-02T13:00:00Z").text, /in 1 day\./);
+    // Go's zero time is no expiry.
+    assert.equal(expiring("0001-01-01T00:00:00Z").light, "ok");
+  });
+
+  it("says how the last backup went, by its time and whether it went wrong, and nothing else Mayfly wrote", () => {
+    const now = Date.parse("2026-12-02T12:00:00Z");
+    const ended = (at: string, problem: string | null) => JSON.stringify({ at: Date.parse(at), problem }, null, 2);
+
+    assert.deepEqual(backupCheck(null, "UTC", now), { name: "Backups", light: "wait", text: "None yet. Set them up in Mayfly's Settings." });
+    assert.deepEqual(backupCheck(ended("2026-12-02T02:07:00Z", null), "UTC", now), { name: "Backups", light: "ok", text: "Last done 2026-12-02." });
+    assert.equal(backupCheck(ended("2026-12-01T17:10:00Z", null), "Asia/Tokyo", now).text, "Last done 2026-12-02.");
+    assert.equal(backupCheck(ended("2026-12-02T02:07:00Z", null), "Mars/Base", now).text, "Last done 2026-12-02.");
+    assert.deepEqual(backupCheck(ended("2026-11-28T02:07:00Z", null), "UTC", now), { name: "Backups", light: "wait", text: "None since 2026-11-28." });
+    const failed = backupCheck(ended("2026-12-02T02:07:00Z", "Fatal: \x1b[2J the keys were refused"), "UTC", now);
+    assert.deepEqual(failed, { name: "Backups", light: "bad", text: "The last one failed. See Mayfly's Settings." });
+    for (const garbled of ["", "{", "null", "[]", '{"at":"today","problem":null}', '{"at":1e99,"problem":null}']) assert.equal(backupCheck(garbled, "UTC", now).light, "wait", garbled);
   });
 
   it("says how this boot's health check went", () => {
@@ -111,8 +136,8 @@ describe("how each part of the Pond is doing", () => {
   it("names the channel and when its image was built, and an update that waits for the night", () => {
     const booted = { status: { booted: { image: { image: { image: "ghcr.io/mayfly-labs/pond:stable" }, timestamp: "2026-11-30T20:01:02Z" } }, staged: null } };
 
-    assert.deepEqual(updatesCheck(booted, null), { name: "Updates", light: "ok", text: "stable, built 2026-11-30" });
-    assert.deepEqual(updatesCheck({ status: { ...booted.status, staged: {} } }, "03:00 UTC"), { name: "Updates", light: "wait", text: "stable, built 2026-11-30 · an update waits for 03:00 UTC" });
+    assert.deepEqual(updatesCheck(booted, null), { name: "Updates", light: "ok", text: "stable, built 2026-11-30." });
+    assert.deepEqual(updatesCheck({ status: { ...booted.status, staged: {} } }, "03:00 UTC"), { name: "Updates", light: "wait", text: "stable, built 2026-11-30. An update waits for 03:00 UTC." });
     assert.equal(timeOfDay("Wed 2026-12-02 03:00:00 UTC"), "03:00 UTC");
   });
 
@@ -121,13 +146,13 @@ describe("how each part of the Pond is doing", () => {
 
     assert.equal(updatesCheck({}, null).light, "wait");
     assert.equal(updatesCheck(booted, null, "exit-code").light, "wait");
-    assert.match(updatesCheck(booted, null, "exit-code").text, /the last look for an update failed/);
+    assert.match(updatesCheck(booted, null, "exit-code").text, /Last check failed/);
     assert.equal(updatesCheck(booted, null, "success").light, "ok");
     assert.equal(timeOfDay("n/a"), null);
   });
 
   it("warns as the disk fills", () => {
-    assert.deepEqual(diskCheck(27e9, 32e9), { name: "Disk", light: "ok", text: "27 GB free of 32 GB" });
+    assert.deepEqual(diskCheck(27e9, 32e9), { name: "Disk", light: "ok", text: "27 GB free of 32 GB." });
     assert.equal(diskCheck(4e9, 32e9).light, "wait");
     assert.equal(diskCheck(1e9, 32e9).light, "bad");
   });

@@ -210,6 +210,7 @@ jobs:
           path: |
             out/install.log
             out/console.log
+            out/check-screen.ppm
             out/update.log
           if-no-files-found: ignore
 

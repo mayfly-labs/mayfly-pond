@@ -4,7 +4,7 @@
 #   - before setup, pond.local answers with the setup page, and nothing else on the box can be reached;
 #   - once setup is done, nothing on the box can be reached from the home network at all, and so after a reboot.
 # Two boots: the check inside the Pond waits for word from here, at the home network's router, between steps.
-# Run it after vm/disk.sh.
+# It keeps a picture of the screen of the Pond once set up, in out/check-screen.ppm. Run it after vm/disk.sh.
 set -euo pipefail
 # shellcheck source=lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
@@ -221,6 +221,14 @@ tell_pond recovered
 await "recovery page closed" 300
 said "recovery page closed"
 reachable "" ""
+# The screen of a Pond that is set up, as its owner sees it, kept as a picture. The screen draws itself again every ten seconds.
+sleep 15
+rm -f check-screen.ppm
+echo "screendump check-screen.ppm" | nc --send-only --unixsock /tmp/monitor
+sleep 2
+words="$(tesseract check-screen.ppm stdout 2>/dev/null | tr --delete '[:space:]')"
+[[ "$words" == *Backups* ]] || die "The screen's status doesn't show the backups: tesseract read ${words:-nothing}, see out/check-screen.ppm"
+echo "out/check-screen.ppm has the screen of a Pond that is set up, with its backups"
 if getent hosts pond.local >/dev/null; then die "pond.local still resolves after the recovery page closed"; fi
 echo "the recovery page closed, and nothing answers again"
 

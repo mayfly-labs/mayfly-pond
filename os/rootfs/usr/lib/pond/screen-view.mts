@@ -37,7 +37,8 @@ const CLEAR = `${ESC}[2J${ESC}[H`;
 // What fits an 80-column screen beside the logo, which is 40 wide.
 const LOGO_COLUMNS = 40;
 const GAP = "  ";
-const LIGHTS: Readonly<Record<Light, string>> = { ok: `${ESC}[38;2;74;222;128m●${RESET}`, wait: `${ESC}[38;2;251;191;36m●${RESET}`, bad: `${ESC}[38;2;248;113;113m●${RESET}` };
+// A shape for each as well as a colour, for whoever can't tell the colours apart.
+const LIGHTS: Readonly<Record<Light, string>> = { ok: `${ESC}[38;2;74;222;128m✓${RESET}`, wait: `${ESC}[38;2;251;191;36m!${RESET}`, bad: `${ESC}[38;2;248;113;113m✗${RESET}` };
 const QUIET = `${ESC}[38;2;160;160;170m`;
 const BOLD = `${ESC}[1m`;
 
@@ -53,11 +54,11 @@ export function screen(view: View, logo: readonly string[]): string {
 
 function setupWords({ url, lanUrl }: Extract<View, { waiting: false }>): string[] {
   return [
-    `${BOLD}Set up this Pond${RESET} from a phone on the same network: scan the code, or open`,
+    `${BOLD}Set up this Pond.${RESET} Scan the code, or open:`,
     "",
     `    ${url}`,
     "",
-    `${QUIET}or, if pond.local doesn't open,${RESET}`,
+    `${QUIET}If pond.local doesn't open:${RESET}`,
     "",
     `    ${lanUrl}`,
   ];
@@ -65,12 +66,12 @@ function setupWords({ url, lanUrl }: Extract<View, { waiting: false }>): string[
 
 // The Pond has no address on the home network, or has one and its setup page is starting.
 function waitingWords(on: "network" | "page"): string[] {
-  if (on === "page") return [`${BOLD}Starting the setup page${RESET}, which shows here with its code once it answers`];
+  if (on === "page") return [`${BOLD}Starting the setup page…${RESET} Its code shows here soon.`];
   return [
-    `${BOLD}Waiting for the home network${RESET}, then this shows where to set the Pond up`,
+    `${BOLD}Waiting for the home network…${RESET}`,
     "",
-    `${QUIET}If this stays, check the Pond's network cable. In VirtualBox or VMware, set its${RESET}`,
-    `${QUIET}network adapter to Bridged, to the Wi-Fi or Ethernet your computer uses.${RESET}`,
+    `${QUIET}Still waiting? Check the network cable. In VirtualBox or VMware, set the adapter${RESET}`,
+    `${QUIET}to Bridged, on the Wi-Fi or Ethernet your computer uses.${RESET}`,
   ];
 }
 
@@ -80,24 +81,22 @@ function statusWords({ page, checks, lan, recovery }: Extract<View, { setup: fal
     ...(page === null ? [] : [`${BOLD}Mayfly${RESET} is at ${page}`, ""]),
     ...(recovery === undefined ? [] : recoveryWords(recovery)),
     ...checks.map(({ name, light, text }) => `${LIGHTS[light]} ${name.padEnd(width)}  ${text}`),
-    ...(lan === null || recovery !== undefined ? [] : ["", `${QUIET}On your home network at ${lan}, where nothing answers${RESET}`]),
+    ...(lan === null || recovery !== undefined ? [] : ["", `${QUIET}Home network: ${lan}. Nothing answers there.${RESET}`]),
   ];
 }
 
 // The Pond lost its tailnet, so nothing reaches Mayfly, and the owner's recovery code is the way back.
 function recoveryWords({ url, lanUrl }: { readonly url: string; readonly lanUrl: string }): string[] {
   return [
-    `${BOLD}Bring this Pond back to your tailnet${RESET} from a phone on this network:`,
-    "scan the code, or open",
+    `${BOLD}Bring this Pond back to your tailnet.${RESET} Scan the code, or open:`,
     "",
     `    ${url}`,
     "",
-    `${QUIET}or, if pond.local doesn't open,${RESET}`,
+    `${QUIET}If pond.local doesn't open:${RESET}`,
     "",
     `    ${lanUrl}`,
     "",
-    "and type the recovery code Mayfly showed once, after your phone paired.",
-    "Your apps and their data stay.",
+    "Then type your recovery code. Your apps and data stay.",
     "",
   ];
 }
@@ -132,20 +131,71 @@ function lines(text: string): string[] {
   return text.replace(/\n+$/, "").split("\n");
 }
 
-/** How Tailscale is doing, from `tailscale status --json`. */
-export function tailscaleCheck(status: TailscaleStatus): Check {
+const DAY = 24 * 60 * 60 * 1000;
+// A key this close to expiring is no longer something to get to one day.
+const KEY_SOON_DAYS = 14;
+
+/** How Tailscale is doing, from `tailscale status --json`, and whether the Pond's key is going to expire. */
+export function tailscaleCheck(status: TailscaleStatus, now = Date.now()): Check {
   const state = tailnetState(status);
-  // The host alone: the owner's account is theirs, not the screen's.
-  if (state.joined) return { name: "Tailscale", light: "ok", text: `on your tailnet as ${state.host}` };
-  if (status.BackendState === "NeedsLogin") return { name: "Tailscale", light: "bad", text: "signed out, so no one reaches Mayfly" };
-  return { name: "Tailscale", light: "wait", text: "starting" };
+  if (state.joined) {
+    // The host alone: the owner's account is theirs, not the screen's.
+    if (!state.keyExpires) return { name: "Tailscale", light: "ok", text: `Connected as ${state.host}.` };
+    const days = Math.max(1, Math.ceil((Date.parse(status.Self?.KeyExpiry ?? "") - now) / DAY));
+    const when = Number.isNaN(days) ? "Key expires." : `Key expires in ${days} ${days === 1 ? "day" : "days"}.`;
+    return { name: "Tailscale", light: days <= KEY_SOON_DAYS ? "bad" : "wait", text: `${when} Turn expiry off in Machines.` };
+  }
+  if (status.BackendState === "NeedsLogin") return { name: "Tailscale", light: "bad", text: "Signed out. Nobody can reach Mayfly." };
+  return { name: "Tailscale", light: "wait", text: "Starting…" };
+}
+
+interface BackupEnded {
+  readonly at?: unknown;
+  readonly problem?: unknown;
+}
+
+// Backups run every night, so two days with none means a night was missed.
+const BACKUP_OLD = 2 * DAY;
+
+/**
+ * How the backups are doing, from the file Mayfly writes when one ends: when, and what went wrong, if anything. Null where there
+ * is no file: none has ended since backups were set up, or they never were. Only the time and whether it went wrong are read, and
+ * what went wrong stays in Mayfly's Settings: nothing else in the file reaches the screen.
+ */
+export function backupCheck(contents: string | null, timezone: string, now = Date.now()): Check {
+  const check = (light: Light, text: string): Check => ({ name: "Backups", light, text });
+  if (contents === null) return check("wait", "None yet. Set them up in Mayfly's Settings.");
+  let last: BackupEnded | null = null;
+  try {
+    last = JSON.parse(contents) as BackupEnded | null;
+  } catch {
+    // Said below, as any file that isn't what Mayfly writes is.
+  }
+  const at = last?.at;
+  if (typeof at !== "number" || Number.isNaN(new Date(at).getTime())) return check("wait", "Can't tell how the last one went.");
+  if (last?.problem !== null) return check("bad", "The last one failed. See Mayfly's Settings.");
+  if (now - at > BACKUP_OLD) return check("wait", `None since ${day(at, timezone)}.`);
+  return check("ok", `Last done ${day(at, timezone)}.`);
+}
+
+/** The date at a time, as 2026-12-02, where the Pond's owner is, or in UTC where that zone is unknown. */
+function day(at: number, timezone: string): string {
+  const format = (timeZone: string) => new Intl.DateTimeFormat("en-US", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(at);
+  let parts: Intl.DateTimeFormatPart[];
+  try {
+    parts = format(timezone);
+  } catch {
+    parts = format("UTC");
+  }
+  const part = (type: string) => parts.find((found) => found.type === type)?.value ?? "";
+  return `${part("year")}-${part("month")}-${part("day")}`;
 }
 
 /** How this boot's health check went, from systemd's word on greenboot's unit. */
 export function healthCheck(activeState: string): Check {
-  if (activeState === "active") return { name: "Health", light: "ok", text: "this boot passed its check" };
-  if (activeState === "failed") return { name: "Health", light: "bad", text: "this boot failed its check" };
-  return { name: "Health", light: "wait", text: "checking this boot" };
+  if (activeState === "active") return { name: "Health", light: "ok", text: "This boot passed." };
+  if (activeState === "failed") return { name: "Health", light: "bad", text: "This boot failed." };
+  return { name: "Health", light: "wait", text: "Checking this boot…" };
 }
 
 /** The fields of `bootc status --format=json` the screen reads. */
@@ -166,11 +216,12 @@ export function updatesCheck(bootc: BootcStatus, switchesAt: string | null, last
   const channel = booted?.image?.image?.split(":").at(-1) ?? "";
   const built = booted?.timestamp?.slice(0, 10);
   const running = [channel, built === undefined ? "" : `built ${built}`].filter((part) => part !== "").join(", ");
-  if (bootc.status?.staged && stagedFailed) return { name: "Updates", light: "wait", text: `${running} · skipping an update that failed on this Pond before` };
-  if (bootc.status?.staged) return { name: "Updates", light: "wait", text: `${running} · an update waits${switchesAt === null ? "" : ` for ${switchesAt}`}` };
-  if (running === "") return { name: "Updates", light: "wait", text: "waiting to hear what image this is" };
-  if (lastLook !== "success") return { name: "Updates", light: "wait", text: `${running} · the last look for an update failed, so it tries again` };
-  return { name: "Updates", light: "ok", text: running };
+  const first = running === "" ? "" : `${running}. `;
+  if (bootc.status?.staged && stagedFailed) return { name: "Updates", light: "wait", text: `${first}Skipping an update that failed here.` };
+  if (bootc.status?.staged) return { name: "Updates", light: "wait", text: `${first}An update waits${switchesAt === null ? "" : ` for ${switchesAt}`}.` };
+  if (running === "") return { name: "Updates", light: "wait", text: "Checking which image this is…" };
+  if (lastLook !== "success") return { name: "Updates", light: "wait", text: `${first}Last check failed. It tries again.` };
+  return { name: "Updates", light: "ok", text: `${running}.` };
 }
 
 /** The time of day a timer next goes off, with its zone, from systemd's way of saying it: "Wed 2026-12-02 03:00:00 UTC". */
@@ -182,7 +233,7 @@ export function timeOfDay(next: string): string | null {
 /** How much room the apps and their records have. */
 export function diskCheck(free: number, total: number): Check {
   const light: Light = free < total * 0.05 ? "bad" : free < total * 0.15 ? "wait" : "ok";
-  return { name: "Disk", light, text: `${size(free)} free of ${size(total)}` };
+  return { name: "Disk", light, text: `${size(free)} free of ${size(total)}.` };
 }
 
 function size(bytes: number): string {
