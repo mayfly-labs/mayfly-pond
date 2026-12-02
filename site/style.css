@@ -1,0 +1,225 @@
+/* Pond: the main site's paper, ink, type, header, footer and manners. */
+@font-face { font-family: 'Fraunces'; src: url(fonts/fraunces.woff2) format('woff2'); font-weight: 400 700; font-display: swap; }
+@font-face { font-family: 'Nunito Sans'; src: url(fonts/nunito-sans.woff2) format('woff2'); font-weight: 400 800; font-display: swap; }
+
+/* Each section fills one screen and no more, so sizes follow the screen's height as well as its width. */
+:root {
+  --paper: #FFF8EB;
+  --paper-2: #FFEFD3;
+  --card: #FFFDF8;
+  --line: #EBDCC0;
+  --ink: #2A1E3F;
+  --text: #54496B;
+  --muted: #6E6382;
+  --gold: #FFE7A8;
+  --rose: #E2475E;
+  --rose-deep: #B8324A;
+  --dusk: linear-gradient(180deg, #FFE7A8 0%, #FF9A52 58%, #E2475E 100%);
+  --serif: 'Fraunces', Georgia, serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+  --nav: 4rem;
+  --screen: calc(100svh - var(--nav));
+  --pad: clamp(0.875rem, 4svh, 3.5rem);
+  --gap: clamp(0.5rem, 2.2svh, 1.375rem);
+  color-scheme: light;
+}
+
+* { box-sizing: border-box; }
+/* On screens bigger than 1280 by 640 the whole page grows with the window, as the main site does. */
+html { font-size: clamp(100%, min(100vw / 80, 100svh / 40), 250%); scroll-behavior: smooth; scroll-padding-top: var(--nav); }
+body { margin: 0; background: var(--paper); color: var(--text); font: 400 1.0625rem/1.5 'Nunito Sans', Arial, sans-serif; }
+h1, h2, h3, p, figure, ul, ol { margin: 0; }
+ul, ol { padding: 0; list-style: none; }
+a { color: inherit; }
+img, svg { max-width: 100%; }
+img { display: block; height: auto; }
+
+.wrap { width: min(100% - 2.5rem, 72.5rem); margin-inline: auto; }
+main > section, .close { display: flex; flex-direction: column; justify-content: center; min-height: var(--screen); padding-block: var(--pad); }
+main > .tinted { background: var(--paper-2); }
+
+/* Type. */
+h1, h2 { font-family: var(--serif); font-weight: 600; color: var(--ink); text-wrap: balance; }
+h1 { font-size: min(clamp(2rem, min(1.2rem + 3.2vw, 8svh), 4.25rem), 100cqw / 11.2); line-height: 1.06; letter-spacing: -0.03em; }
+h1 s { text-decoration-thickness: 0.07em; }
+h2 { font-size: clamp(1.75rem, min(1rem + 3vw, 6.5svh), 3.5rem); line-height: 1.08; letter-spacing: -0.02em; }
+h3 { font-size: 1.0625rem; font-weight: 800; line-height: 1.25; color: var(--ink); }
+.lede { font-size: clamp(1rem, min(0.9rem + 0.5vw, 2.9svh), 1.3125rem); line-height: 1.45; text-wrap: pretty; }
+.ph { display: inline-block; }
+.note { font-size: 0.875rem; color: var(--muted); }
+.head { display: grid; justify-items: center; gap: clamp(0.375rem, 1.4svh, 0.875rem); max-width: 60rem; margin: 0 auto clamp(1rem, 5svh, 3rem); text-align: center; }
+
+/* Icons are Tabler's or drawn in their style, coloured by the text around them. */
+.i { width: 1.25em; height: 1.25em; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+/* Buttons. */
+.actions { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+.button { display: inline-flex; align-items: center; justify-content: center; gap: 0.625rem; padding: clamp(0.5rem, 1.6svh, 0.75rem) 1.375rem; border: 0.125rem solid var(--ink); border-radius: 62.4375rem; background: transparent; font-weight: 800; line-height: 1.2; text-decoration: none; color: var(--ink); cursor: pointer; transition: transform 140ms ease-out, background 140ms, color 140ms; }
+.button.primary { background: var(--ink); color: var(--paper); }
+.button.small { padding: 0.4375rem 0.9375rem; font-size: 0.9375rem; }
+.button:hover { transform: translateY(-0.125rem); }
+:focus-visible { outline: 0.1875rem solid var(--rose-deep); outline-offset: 0.1875rem; }
+
+/* Sections slide in as they arrive. */
+.js .reveal { opacity: 0; transform: translateY(1.75rem); transition: opacity 700ms ease-out, transform 700ms ease-out; }
+.js .reveal.in { opacity: 1; transform: none; }
+
+/* The bar stays on top and turns to paper once the page scrolls. */
+.nav { position: sticky; top: 0; z-index: 10; height: var(--nav); transition: background 200ms, box-shadow 200ms; }
+.nav.scrolled { background: rgb(255 248 235 / 0.9); backdrop-filter: blur(0.75rem); box-shadow: 0 0.0625rem 0 var(--line); }
+.nav .wrap { display: flex; align-items: center; justify-content: space-between; height: 100%; }
+.brand { display: flex; align-items: center; gap: 0.625rem; font: 600 1.5rem var(--serif); letter-spacing: -0.02em; color: var(--ink); text-decoration: none; }
+.brand img { width: 2.125rem; height: 2.125rem; }
+.nav-end { display: flex; align-items: center; gap: 1.75rem; }
+.nav-end > a:not(.button) { display: inline-flex; align-items: center; gap: 0.4375rem; font-weight: 700; color: var(--ink); text-decoration: none; }
+.nav-end > a:not(.button) .i { color: var(--rose-deep); }
+.nav-end > a:not(.button):hover { text-decoration: underline; text-underline-offset: 0.25rem; }
+
+/* The cover: a sky at dusk, a sun that sets as the page scrolls, and the pond in it. */
+.hero { position: relative; display: flex; align-items: center; min-height: 100svh; overflow: hidden; margin-top: calc(-1 * var(--nav)); padding: calc(var(--nav) + var(--pad)) 0 calc(var(--pad) + 1.875rem); background: var(--dusk); color: var(--ink); }
+.sun { position: absolute; right: -6vw; bottom: -30vw; width: 64vw; max-width: 56.25rem; aspect-ratio: 1; border-radius: 50%; background: #FFF3D1; opacity: 0.75; }
+.water { position: absolute; inset: auto 0 clamp(0.625rem, 3svh, 1.75rem); display: grid; justify-items: center; gap: clamp(0.375rem, 1.4svh, 0.875rem); }
+.water span { height: clamp(0.3125rem, 0.9svh, 0.5rem); border-radius: 0.25rem; background: #FFF3D1; opacity: 0.75; }
+.water span:nth-child(1) { width: min(70%, 51.25rem); }
+.water span:nth-child(2) { width: min(46%, 33.75rem); }
+.water span:nth-child(3) { width: min(22%, 16.25rem); }
+@supports (animation-timeline: scroll()) {
+  .hero .sun { animation: set linear both; animation-timeline: scroll(root); animation-range: 0 100vh; }
+  @keyframes set { to { transform: translateY(26%); opacity: 0.45; } }
+}
+.hero > .wrap { position: relative; display: grid; grid-template-columns: 1fr 1.08fr; align-items: center; gap: clamp(2rem, 5vw, 4.5rem); }
+.hero-text { display: grid; justify-items: start; gap: clamp(0.625rem, 2.4svh, 1.375rem); container-type: inline-size; }
+.pill { display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.3125rem 0.875rem; border-radius: 62.4375rem; background: rgb(255 253 248 / 0.6); font-size: 0.875rem; font-weight: 800; }
+.hero .lede { max-width: 30rem; color: var(--ink); }
+.scene { justify-self: center; width: 100%; }
+.scene > * { display: block; width: 100%; height: auto; max-height: calc(100svh - var(--nav) - 2 * var(--pad) - 1.875rem); }
+.scene .flyer { cursor: pointer; }
+
+/* Cards with an icon each: how to set it up, and how it is to live with. */
+.cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(0.75rem, 2svh, 1.25rem); }
+.card { display: grid; justify-items: center; align-content: start; gap: clamp(0.375rem, 1.4svh, 0.75rem); padding: clamp(1.25rem, 5svh, 2.5rem) 1.5rem; border-radius: 1.25rem; background: var(--card); box-shadow: 0 1.5rem 3rem -2rem rgb(42 30 63 / 0.45), 0 0 0 0.0625rem var(--line); text-align: center; }
+.card .i { width: 3.5rem; height: 3.5rem; padding: 0.75rem; border-radius: 50%; background: var(--gold); color: var(--ink); stroke-width: 1.6; }
+.card h3 { font-family: var(--serif); font-size: clamp(1.25rem, 3.2svh, 1.5rem); font-weight: 600; }
+.card p { max-width: 20rem; text-wrap: balance; }
+.card a { color: var(--ink); font-weight: 700; text-underline-offset: 0.15em; }
+.card code { font: 0.875em var(--mono); color: var(--ink); white-space: nowrap; }
+
+/* The close: what to have at hand, and the way to get it, with the sun again. */
+.close { position: relative; overflow: hidden; background: var(--dusk); color: var(--ink); text-align: center; }
+.close .sun { right: auto; left: 50%; bottom: -44vw; translate: -50% 0; }
+.close .wrap { position: relative; display: grid; justify-items: center; }
+.needs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(0.625rem, 1.8svh, 1rem); width: min(100%, 56rem); }
+.needs li { display: grid; justify-items: center; align-content: start; gap: 0.125rem; padding: clamp(0.75rem, 3svh, 1.5rem) 0.75rem; border-radius: 1.25rem; background: var(--card); line-height: 1.35; }
+.needs .i, .needs img { width: 2.5rem; height: 2.5rem; margin-bottom: 0.5rem; color: var(--rose-deep); stroke-width: 1.5; }
+.needs img { padding: 0.3125rem; object-fit: contain; }
+.needs strong { font-family: var(--serif); font-size: 1.1875rem; font-weight: 600; color: var(--ink); }
+.needs span { font-size: 0.875rem; color: var(--muted); }
+.close .actions { justify-content: center; margin-top: clamp(1rem, 5svh, 2.5rem); }
+
+footer { padding-block: 1.5rem; }
+footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.75rem; }
+footer .brand { font-size: 1.125rem; }
+footer .brand img { width: 1.5rem; height: 1.5rem; }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .js .reveal { opacity: 1; transform: none; transition: none; }
+  .sun { animation: none !important; }
+}
+
+/* Tablets: one column, with the pond under its words. */
+@media (max-width: 900px) {
+  .hero > .wrap { grid-template-columns: minmax(0, 1fr); gap: var(--gap); }
+  .hero-text { justify-items: center; text-align: center; }
+  .hero .actions { justify-content: center; }
+  .scene > * { max-height: 40svh; }
+  .nav-end > a:not(.button) { display: none; }
+  .sun { width: 120vw; right: -40vw; bottom: -40vw; }
+  .close .sun { width: 120vw; bottom: -80vw; }
+  .needs { grid-template-columns: repeat(2, minmax(0, 1fr)); width: min(100%, 32rem); }
+}
+
+/* Cards stack on narrow screens, each with its icon beside its words. */
+@media (max-width: 760px) {
+  .cards { grid-template-columns: minmax(0, 1fr); max-width: 32rem; margin-inline: auto; }
+  .card { grid-template-columns: auto minmax(0, 1fr); justify-items: start; column-gap: 1rem; row-gap: 0.25rem; padding: 1rem; text-align: left; }
+  .card .i { grid-row: span 2; width: 2.75rem; height: 2.75rem; padding: 0.5625rem; }
+  .card p { font-size: 0.9375rem; text-wrap: pretty; }
+}
+
+/* Phones: less around each section. */
+@media (max-width: 680px) {
+  :root { --pad: clamp(0.75rem, 3svh, 1.75rem); }
+  .wrap { width: min(100% - 2rem, 72.5rem); }
+  .hero .button, .close .button { padding-inline: 1rem; }
+  .needs li { padding: 0.625rem 0.5rem; }
+  .needs .i, .needs img { width: 1.75rem; height: 1.75rem; margin-bottom: 0.25rem; }
+  .needs img { padding: 0.1875rem; }
+  .needs strong { font-size: 1rem; }
+  .needs span { font-size: 0.8125rem; }
+}
+
+/* Narrow phones: smaller buttons, so each pair keeps to one line. */
+@media (max-width: 400px) {
+  .hero .actions, .close .actions { gap: 0.5rem; flex-wrap: nowrap; }
+  .hero .button, .close .button { gap: 0.375rem; padding-inline: 0.75rem; font-size: 0.875rem; white-space: nowrap; }
+}
+
+/* Hovering a box lifts it, and its icon acts out what the box says. Only where there is a pointer to hover with. */
+.card, .needs li { transition: translate 260ms cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 260ms; }
+.card .i { transition: background 260ms, color 260ms; }
+.i path { transform-origin: 12px 12px; }
+@media (hover: hover) {
+  .card:hover, .needs li:hover { translate: 0 -0.375rem; box-shadow: 0 2rem 2.5rem -1.5rem rgb(42 30 63 / 0.55), 0 0 0 0.125rem var(--gold); }
+  .card:hover .i { background: var(--ink); color: var(--gold); }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  /* The download arrow drops into its tray. */
+  li:hover .i-download path:nth-child(n+2) { animation: drop 800ms ease-in-out; }
+  /* The power ring draws itself round, and the switch comes down. */
+  li:hover .i-power path:nth-child(1) { stroke-dasharray: 1; animation: draw 800ms ease-out; }
+  li:hover .i-power path:nth-child(2) { animation: press 800ms ease-out; }
+  /* The code is read a corner at a time. */
+  li:hover .i-qr path { animation: read 600ms ease-in-out backwards; }
+  li:hover .i-qr path:nth-child(3n+2) { animation-delay: 140ms; }
+  li:hover .i-qr path:nth-child(3n) { animation-delay: 280ms; }
+  /* The lock drops shut behind the shield. */
+  li:hover .i-shield path:nth-child(1) { animation: swell 700ms ease-out; }
+  li:hover .i-shield path:nth-child(n+2) { animation: press 700ms ease-out; }
+  /* The sun comes up. */
+  li:hover .i-sunrise path:nth-child(odd) { animation: rise 1100ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+  /* The cursor waits for you. */
+  li:hover .i-terminal path:nth-child(2) { animation: cursor 900ms steps(1) infinite; }
+  li:hover .i-cpu path:nth-child(2) { animation: swell 600ms ease-in-out 2; }
+  li:hover .i-cpu path:nth-child(n+3) { animation: read 600ms ease-in-out 2; }
+  li:hover .i-memory path:nth-child(n+2) { animation: read 600ms ease-in-out backwards; }
+  li:hover .i-memory path:nth-child(3) { animation-delay: 140ms; }
+  li:hover .i-memory path:nth-child(4) { animation-delay: 280ms; }
+  /* The disk fills from the bottom. */
+  li:hover .i-disk path { animation: fill-up 500ms ease-out backwards; }
+  li:hover .i-disk path:nth-child(2) { animation-delay: 180ms; }
+  li:hover .i-disk path:nth-child(1) { animation-delay: 360ms; }
+  /* The screen lights up and stays awake. */
+  li:hover .i-computer path:nth-child(1) { fill: var(--gold); animation: wake 900ms ease-out; }
+  li:hover .i-layers path:nth-child(1) { animation: lift 800ms ease-in-out; }
+  li:hover .i-layers path:nth-child(3) { animation: drop 800ms ease-in-out; }
+  /* The signal spreads out from its dot. */
+  li:hover .i-wifi path { animation: fill-up 400ms ease-out backwards; }
+  li:hover .i-wifi path:nth-child(2) { animation-delay: 160ms; }
+  li:hover .i-wifi path:nth-child(3) { animation-delay: 320ms; }
+  li:hover .i-wifi path:nth-child(4) { animation-delay: 480ms; }
+  .needs li:hover img { animation: turn 900ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+  li:hover .i-phone { animation: buzz 700ms ease-in-out; }
+}
+@keyframes drop { 40% { transform: translateY(2.5px); } 70% { transform: translateY(-1px); } }
+@keyframes lift { 40% { transform: translateY(-2.5px); } 70% { transform: translateY(1px); } }
+@keyframes press { 0% { transform: translateY(-3px); opacity: 0; } 60% { transform: translateY(0.8px); opacity: 1; } }
+@keyframes draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes read { 50% { opacity: 0.2; } }
+@keyframes swell { 45% { transform: scale(1.14); } }
+@keyframes rise { from { transform: translateY(5px); opacity: 0; } }
+@keyframes cursor { 50% { opacity: 0; } }
+@keyframes fill-up { from { transform: translateY(2px); opacity: 0; } }
+@keyframes wake { from { fill: transparent; } }
+@keyframes turn { to { rotate: 360deg; } }
+@keyframes buzz { 15%, 45%, 75% { rotate: -11deg; } 30%, 60% { rotate: 11deg; } }

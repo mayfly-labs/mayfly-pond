@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mayfly Pond · Because every little app needs a home</title>
+<meta name="description" content="Run Mayfly Pond on a spare computer that stays on at home, and your little apps keep answering after your laptop is shut.">
+<meta name="theme-color" content="#FFE7A8">
+<meta property="og:title" content="Mayfly Pond">
+<meta property="og:description" content="Because every little app needs a home">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script>document.documentElement.classList.add('js')</script>
+<script src="script.js" defer></script>
+</head>
+<body>
+
+<nav class="nav" aria-label="Main">
+<div class="wrap">
+<a class="brand" href="#top"><img src="icon.svg" alt="">Mayfly Pond</a>
+<div class="nav-end">
+<a href="#start"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 6a7.75 7.75 0 1 0 10 0"/><path d="M12 4l0 8"/></svg>Set it up</a>
+<a href="#after"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 12.572l-7.5 7.428l-7.5 -7.428a5 5 0 1 1 7.5 -6.566a5 5 0 1 1 7.5 6.572"/></svg>Living with it</a>
+<a href="#needs"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.615 20h-2.615a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2h8a2 2 0 0 1 2 2v8"/><path d="M14 19l2 2l4 -4"/><path d="M9 8h4"/><path d="M9 12h2"/></svg>What you need</a>
+<a class="button small" href="https://github.com/mayfly-labs/pond"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 19c-4.3 1.4 -4.3 -2.5 -6 -3m12 5v-3.5c0 -1 .1 -1.4 -.5 -2c2.8 -.3 5.5 -1.4 5.5 -6a4.6 4.6 0 0 0 -1.3 -3.2a4.2 4.2 0 0 0 -.1 -3.2s-1.1 -.3 -3.5 1.3a12.3 12.3 0 0 0 -6.2 0c-2.4 -1.6 -3.5 -1.3 -3.5 -1.3a4.2 4.2 0 0 0 -.1 3.2a4.6 4.6 0 0 0 -1.3 3.2c0 4.6 2.7 5.7 5.5 6c-.6 .6 -.6 1.2 -.5 2v3.5"/></svg>GitHub</a>
+</div>
+</div>
+</nav>
+
+<header class="hero" id="top">
+<div class="sun" aria-hidden="true"></div>
+<div class="water" aria-hidden="true"><span></span><span></span><span></span></div>
+<div class="wrap">
+<div class="hero-text">
+<p class="pill"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l-2 0l9 -9l9 9l-2 0"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-7"/><path d="M9 21v-6a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v6"/></svg>Free, open source and at home</p>
+<h1><span class="ph">Because every little app</span> <span class="ph">needs a <s>pond</s> home</span></h1>
+<p class="lede">Run <a href="/">Mayfly</a> on a spare computer that stays on at home, and your apps keep answering after your laptop is shut.</p>
+<div class="actions">
+<a class="button primary" href="https://github.com/mayfly-labs/pond/releases/latest"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2 -2v-2"/><path d="M7 11l5 5l5 -5"/><path d="M12 4l0 12"/></svg>Get Mayfly Pond</a>
+<a class="button" href="#start"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5l0 14"/><path d="M18 13l-6 6"/><path d="M6 13l6 6"/></svg>Set it up</a>
+</div>
+</div>
+<figure class="scene"><img src="pond.svg" width="556" height="362" alt="A mayfly over its pond"></figure>
+</div>
+</header>
+
+<main>
+
+<section id="start" aria-labelledby="start-title">
+<div class="wrap">
+<div class="head reveal">
+<h2 id="start-title">Set it up</h2>
+<p class="lede"><span class="ph">From a download</span> <span class="ph">to your phone</span></p>
+</div>
+<ol class="cards reveal">
+<li class="card">
+<svg class="i i-download" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2 -2v-2"/><path d="M7 11l5 5l5 -5"/><path d="M12 4l0 12"/></svg>
+<h3>Import it</h3>
+<p>On the spare computer, download <code>pond.ova</code> and open it in <a href="https://www.virtualbox.org/">VirtualBox</a> or <a href="https://www.vmware.com/products/desktop-hypervisor/workstation-and-fusion">VMware</a>.</p>
+</li>
+<li class="card">
+<svg class="i i-power" viewBox="0 0 24 24" aria-hidden="true"><path pathLength="1" d="M7 6a7.75 7.75 0 1 0 10 0"/><path d="M12 4l0 8"/></svg>
+<h3>Start it</h3>
+<p>Set its network adapter to Bridged, so your phone can find it at home, and switch it on.</p>
+</li>
+<li class="card">
+<svg class="i i-qr" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1z"/><path d="M7 17l0 .01"/><path d="M14 5a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1z"/><path d="M7 7l0 .01"/><path d="M4 15a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1z"/><path d="M17 7l0 .01"/><path d="M14 14l3 0"/><path d="M20 14l0 .01"/><path d="M14 14l0 3"/><path d="M14 20l3 0"/><path d="M17 17l3 0"/><path d="M20 17l0 3"/></svg>
+<h3>Scan it</h3>
+<p>Point your phone at the code on its screen and follow the page, from your tailnet to pairing.</p>
+</li>
+</ol>
+</div>
+</section>
+
+<section id="after" class="tinted" aria-labelledby="after-title">
+<div class="wrap">
+<div class="head reveal">
+<h2 id="after-title">Then let it be</h2>
+<p class="lede"><span class="ph">It looks after itself,</span> <span class="ph">and stays yours</span></p>
+</div>
+<ul class="cards reveal">
+<li class="card">
+<svg class="i i-shield" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a12 12 0 0 0 8.5 3a12 12 0 0 1 -8.5 15a12 12 0 0 1 -8.5 -15a12 12 0 0 0 8.5 -3"/><path d="M11 11a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/><path d="M12 12l0 2.5"/></svg>
+<h3>Quiet at home</h3>
+<p>Once set up, nothing on it listens on your home network. You reach your apps over your own <a href="https://tailscale.com">Tailscale</a> network.</p>
+</li>
+<li class="card">
+<svg class="i i-sunrise" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17h1m16 0h1m-15.4 -6.4l.7 .7m12.1 -.7l-.7 .7m-9.7 5.7a4 4 0 0 1 8 0"/><path d="M3 21l18 0"/><path d="M12 9v-6l3 3m-6 0l3 -3"/></svg>
+<h3>Fresh by morning</h3>
+<p>It takes signed updates at 3&nbsp;am, and goes back to the one before if a new one fails its health check.</p>
+</li>
+<li class="card">
+<svg class="i i-terminal" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 9l3 3l-3 3"/><path d="M13 15l3 0"/><path d="M3 6a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2z"/></svg>
+<h3>Yours to open</h3>
+<p>There’s a shell when you want to look inside. It stays off until you give it your key.</p>
+</li>
+</ul>
+</div>
+</section>
+
+</main>
+
+<section class="close" id="needs" aria-labelledby="needs-title">
+<div class="sun" aria-hidden="true"></div>
+<div class="wrap">
+<div class="head reveal">
+<h2 id="needs-title">What you need</h2>
+</div>
+<ul class="needs reveal">
+<li><svg class="i i-cpu" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6a1 1 0 0 1 1 -1h12a1 1 0 0 1 1 1v12a1 1 0 0 1 -1 1h-12a1 1 0 0 1 -1 -1z"/><path d="M9 9h6v6h-6z"/><path d="M3 10h2"/><path d="M3 14h2"/><path d="M10 3v2"/><path d="M14 3v2"/><path d="M21 10h-2"/><path d="M21 14h-2"/><path d="M14 21v-2"/><path d="M10 21v-2"/></svg><strong>2 CPUs</strong><span>compute</span></li>
+<li><svg class="i i-memory" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a1 1 0 0 1 1 -1h16a1 1 0 0 1 1 1v11h-7v-2h-4v2h-7z"/><path d="M7 10v2"/><path d="M12 10v2"/><path d="M17 10v2"/></svg><strong>4 GB</strong><span>memory</span></li>
+<li><svg class="i i-disk" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6a8 3 0 1 0 16 0a8 3 0 1 0 -16 0"/><path d="M4 6v6a8 3 0 0 0 16 0v-6"/><path d="M4 12v6a8 3 0 0 0 16 0v-6"/></svg><strong>Up to 64 GB</strong><span>of disk, as it fills</span></li>
+<li><svg class="i i-computer" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5a1 1 0 0 1 1 -1h16a1 1 0 0 1 1 1v10a1 1 0 0 1 -1 1h-16a1 1 0 0 1 -1 -1z"/><path d="M7 20h10"/><path d="M9 16v4"/><path d="M15 16v4"/></svg><strong>A spare computer</strong><span>that stays on and awake</span></li>
+<li><svg class="i i-layers" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l-8 4l8 4l8 -4z"/><path d="M4 12l8 4l8 -4"/><path d="M4 16l8 4l8 -4"/></svg><strong>VirtualBox</strong><span>or VMware</span></li>
+<li><svg class="i i-wifi" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 18l.01 0"/><path d="M9.172 15.172a4 4 0 0 1 5.656 0"/><path d="M6.343 12.343a8 8 0 0 1 11.314 0"/><path d="M3.515 9.515c4.686 -4.687 12.284 -4.687 17 0"/></svg><strong>Wi-Fi</strong><span>or Ethernet</span></li>
+<li><img src="tailscale.png" width="256" height="256" alt=""><strong>Tailscale</strong><span>an account</span></li>
+<li><svg class="i i-phone" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5a2 2 0 0 1 2 -2h8a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-8a2 2 0 0 1 -2 -2z"/><path d="M11 4h2"/><path d="M12 17v.01"/></svg><strong>Your phone</strong><span>with Tailscale’s app</span></li>
+</ul>
+<div class="actions reveal">
+<a class="button primary" href="https://github.com/mayfly-labs/pond/releases/latest"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2 -2v-2"/><path d="M7 11l5 5l5 -5"/><path d="M12 4l0 12"/></svg>Get Mayfly Pond</a>
+<a class="button" href="https://github.com/mayfly-labs/pond#use-it"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19a9 9 0 0 1 9 0a9 9 0 0 1 9 0"/><path d="M3 6a9 9 0 0 1 9 0a9 9 0 0 1 9 0"/><path d="M3 6l0 13"/><path d="M12 6l0 13"/><path d="M21 6l0 13"/></svg>Read the guide</a>
+</div>
+</div>
+</section>
+
+<footer>
+<div class="wrap note">
+<a class="brand" href="#top"><img src="icon.svg" alt="">Mayfly Pond</a>
+<p>Icons by <a href="https://tabler.io/icons">Tabler</a> · Logos are their owners’ trademarks</p>
+</div>
+</footer>
+
+</body>
+</html>
