@@ -103,6 +103,15 @@ h3 { font-size: 1.0625rem; font-weight: 800; line-height: 1.25; color: var(--ink
 .card p { max-width: 20rem; text-wrap: balance; }
 .card a { color: var(--ink); font-weight: 700; text-underline-offset: 0.15em; }
 .card code { font: 0.875em var(--mono); color: var(--ink); white-space: nowrap; }
+.cards.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.cards.four .card { padding-inline: 1.125rem; }
+/* Narrower than that, two by two, each with its icon beside its words so both rows fit. */
+@media (max-width: 900px) {
+  .cards.four { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 52rem; margin-inline: auto; }
+  .cards.four .card { grid-template-columns: auto minmax(0, 1fr); justify-items: start; column-gap: 0.875rem; row-gap: 0.25rem; padding: 1rem; text-align: left; }
+  .cards.four .card .i { grid-row: span 2; width: 2.75rem; height: 2.75rem; padding: 0.5625rem; }
+  .cards.four .card p { font-size: 0.9375rem; text-wrap: pretty; }
+}
 
 /* The close: what to have at hand, and the way to get it, with the sun again. */
 .close { position: relative; overflow: hidden; background: var(--dusk); color: var(--ink); text-align: center; }
@@ -136,12 +145,11 @@ footer .brand img { width: 1.5rem; height: 1.5rem; }
   .nav-end > a:not(.button) { display: none; }
   .sun { width: 120vw; right: -40vw; bottom: -40vw; }
   .close .sun { width: 120vw; bottom: -80vw; }
-  .needs { grid-template-columns: repeat(2, minmax(0, 1fr)); width: min(100%, 32rem); }
 }
 
 /* Cards stack on narrow screens, each with its icon beside its words. */
 @media (max-width: 760px) {
-  .cards { grid-template-columns: minmax(0, 1fr); max-width: 32rem; margin-inline: auto; }
+  .cards, .cards.four { grid-template-columns: minmax(0, 1fr); max-width: 32rem; margin-inline: auto; }
   .card { grid-template-columns: auto minmax(0, 1fr); justify-items: start; column-gap: 1rem; row-gap: 0.25rem; padding: 1rem; text-align: left; }
   .card .i { grid-row: span 2; width: 2.75rem; height: 2.75rem; padding: 0.5625rem; }
   .card p { font-size: 0.9375rem; text-wrap: pretty; }
@@ -152,11 +160,23 @@ footer .brand img { width: 1.5rem; height: 1.5rem; }
   :root { --pad: clamp(0.75rem, 3svh, 1.75rem); }
   .wrap { width: min(100% - 2rem, 72.5rem); }
   .hero .button, .close .button { padding-inline: 1rem; }
+  .needs { grid-template-columns: repeat(2, minmax(0, 1fr)); width: min(100%, 32rem); }
   .needs li { padding: 0.625rem 0.5rem; }
   .needs .i, .needs img { width: 1.75rem; height: 1.75rem; margin-bottom: 0.25rem; }
   .needs img { padding: 0.1875rem; }
   .needs strong { font-size: 1rem; }
   .needs span { font-size: 0.8125rem; }
+}
+
+/* Short phones: tighter cards, so four of them still fit one screen. */
+@media (max-width: 680px) and (max-height: 760px) {
+  #after .head { margin-bottom: 0.75rem; }
+  #after .lede { display: none; }
+  .cards.four { gap: 0.5rem; }
+  .cards.four .card { padding: 0.625rem 0.75rem; column-gap: 0.75rem; row-gap: 0.125rem; }
+  .cards.four .card .i { width: 2.25rem; height: 2.25rem; padding: 0.4375rem; }
+  .cards.four .card h3 { font-size: 1.0625rem; }
+  .cards.four .card p { font-size: 0.8125rem; line-height: 1.35; }
 }
 
 /* Narrow phones: smaller buttons, so each pair keeps to one line. */
@@ -186,6 +206,8 @@ footer .brand img { width: 1.5rem; height: 1.5rem; }
   /* The lock drops shut behind the shield. */
   li:hover .i-shield path:nth-child(1) { animation: swell 700ms ease-out; }
   li:hover .i-shield path:nth-child(n+2) { animation: press 700ms ease-out; }
+  /* The arrow goes up into the cloud. */
+  li:hover .i-backup path:nth-child(n+2) { animation: lift 800ms ease-in-out; }
   /* The sun comes up. */
   li:hover .i-sunrise path:nth-child(odd) { animation: rise 1100ms cubic-bezier(0.2, 0.8, 0.2, 1); }
   /* The cursor waits for you. */
