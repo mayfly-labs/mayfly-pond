@@ -56,7 +56,7 @@ step "The Pond boots as built, and takes in two updates from a disk"
 # The VM reboots itself, and keeps the credentials, which the firmware hands it again each boot.
 qemu-system-x86_64 -machine q35,accel=kvm -cpu host -smp 2 -m 2048 -display none -nic none \
   -chardev file,id=console,path=update.log,append=on -serial chardev:console \
-  -drive if=virtio,file=update.qcow2,cache=unsafe \
+  -drive if=none,id=pond,file=update.qcow2,cache=unsafe -device virtio-blk-pci,drive=pond,bootindex=1 \
   -drive if=none,id=image,file=pond-updates.tar,format=raw,readonly=on -device virtio-blk-pci,drive=image,serial=image \
   -smbios "type=11,value=io.systemd.credential.binary:systemd.extra-unit.pond-update-check.service=$(base64 --wrap=0 /vm/pond-update-check.service)" \
   -smbios "type=11,value=io.systemd.credential.binary:systemd.unit-dropin.multi-user.target~pond-update-check=$(printf '[Unit]\nWants=pond-update-check.service\n' | base64 --wrap=0)" \
