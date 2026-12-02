@@ -61,8 +61,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           amd64="$(jq --raw-output '.manifests[] | select(.platform.architecture == "amd64") | .digest' "$RUNNER_TEMP/manifest")"
-          # Told apart here, not with --status: GitHub's list by status leaves out a run for a while after it has succeeded.
-          for run in $(gh run list --workflow ci.yml --commit "$GITHUB_SHA" --json databaseId,conclusion --jq '.[] | select(.conclusion == "success") | .databaseId'); do
+          # Looked up among the artifacts: GitHub's lists of runs, narrowed by status or by commit, have left out a run for half an
+          # hour after it succeeded. The digest is the proof: an image that is published came from a run that passed.
+          for run in $(gh api "repos/$GH_REPO/actions/artifacts?name=installer-image&per_page=100" \
+            --jq ".artifacts[] | select(.workflow_run.head_sha == \"$GITHUB_SHA\" and (.expired | not)) | .workflow_run.id"); do
             rm -rf "$RUNNER_TEMP/ci" && mkdir "$RUNNER_TEMP/ci"
             gh run download "$run" --name appliance-image --dir "$RUNNER_TEMP/ci" 2>/dev/null || continue
             gh run download "$run" --name installer-image --dir "$RUNNER_TEMP/ci" 2>/dev/null || continue
