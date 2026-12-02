@@ -1,7 +1,7 @@
 # Not part of the Pond: vm/update-check.sh hands this to the VM as a systemd credential, with the script it runs.
 [Unit]
 Description=Check the Pond's updates from the inside
-After=greenboot-healthcheck.service
+After=basic.target
 
 [Service]
 Type=oneshot

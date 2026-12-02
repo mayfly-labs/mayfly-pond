@@ -74,7 +74,7 @@ step "A good update is switched to, and stays"
 await "good update stayed" 900
 
 step "An update that fails its health check is switched to, and the Pond goes back"
-await "rolled back from the bad update" 2400
+await "rolled back from the bad update" 900
 said "bad boot"
 said "rolled back"
 

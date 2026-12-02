@@ -39,6 +39,20 @@ health_check() {
   fi
 }
 
+# What greenboot did on this boot and the ones before, for the console, where CI keeps it: its verdict, what GRUB counts, and what
+# bootc says is booted, staged and to go back to. A rollback that doesn't come is only explained by this.
+what_greenboot_did() {
+  echo "POND-UPDATE-DIAGNOSTICS grubenv: $(grub2-editenv list 2>&1 | tr '\n' ' ')"
+  echo "POND-UPDATE-DIAGNOSTICS bootc: $(bootc status --format=json 2>&1 | node-24 --eval 'let t = ""; process.stdin.on("data", (c) => (t += c)).on("end", () => { try { const s = JSON.parse(t).status; console.log(JSON.stringify({ booted: s.booted?.image?.image?.image, bootedDigest: s.booted?.image?.imageDigest, staged: s.staged?.image?.imageDigest, rollback: s.rollback?.image?.imageDigest, rollbackQueued: s.rollbackQueued })); } catch (e) { console.log(t.slice(0, 300)); } });')"
+  local boot
+  for boot in -4 -3 -2 -1 0; do
+    journalctl --boot "$boot" --no-pager --quiet --output cat --unit 'greenboot*' --unit 'redboot*' --unit ostree-finalize-staged.service 2>/dev/null \
+      | sed "s/^/POND-UPDATE-DIAGNOSTICS boot $boot: /" | tail --lines 25
+  done
+  systemctl list-units --all --no-legend 'greenboot*' 'redboot*' 2>&1 | sed 's/^/POND-UPDATE-DIAGNOSTICS unit: /'
+  find /usr/lib/greenboot /etc/greenboot -maxdepth 3 -name '*.sh' 2>&1 | sed 's/^/POND-UPDATE-DIAGNOSTICS files: /'
+}
+
 # Switches to an image in the machine's own storage, which is where the VM's second disk put them, and reboots into it.
 switch_to() {
   say "switching to $1"
@@ -82,6 +96,7 @@ case "$step" in
         boots=$(( $(cat "$STATE/bad-boots" 2>/dev/null || echo 0) + 1 ))
         echo "$boots" >"$STATE/bad-boots"
         say "bad boot $boots: its health check fails"
+        what_greenboot_did
         ;;
       good)
         health_check
