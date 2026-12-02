@@ -1,0 +1,18 @@
+[Unit]
+Description=Do what Mayfly asks of the Pond that only root can
+# A request that wasn't removed would start this again at once: it removes each, so this is for a fault the other way.
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/node-24 /usr/lib/pond/control.mts
+# Root, to start and stop the shell, update and restart. It writes the owner's keys, and its answers for Mayfly to read.
+ProtectSystem=strict
+ReadWritePaths=/var/lib/pond /run/pond
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_UNIX

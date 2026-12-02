@@ -1,0 +1,10 @@
+[Unit]
+Description=Watch for what Mayfly asks of the Pond
+
+[Path]
+# Mayfly puts a request here, by renaming a file in from the folder beside it, which only it can write to.
+DirectoryNotEmpty=/var/lib/pond/ask/requests
+Unit=pond-control.service
+
+[Install]
+WantedBy=multi-user.target

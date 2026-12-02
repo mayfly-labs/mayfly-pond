@@ -1,0 +1,10 @@
+[Unit]
+Description=Update the Pond now, because its owner asked
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+# What the two timers do, one after the other: download the next image, and switch to it if it is one that hasn't failed here.
+ExecStart=/usr/bin/bootc upgrade --download-only --quiet
+ExecStart=/usr/bin/systemctl start pond-update-apply.service

@@ -5,12 +5,14 @@
 // only before setup, from the home network.
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
-import { readFile, statfs, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, statfs, writeFile } from "node:fs/promises";
 import { request, type RequestOptions } from "node:http";
 import { promisify } from "node:util";
 import { diskCheck, healthCheck, homeAddress, logoOf, screen, tailscaleCheck, timeOfDay, updatesCheck, type BootcStatus, type Check, type View } from "./screen-view.mts";
 import { FLAG } from "./recovery-rules.mts";
 import { PAGE_PORT } from "./setup-flow.mts";
+import { fingerprintsOf, shellStatus } from "./shell-rules.mts";
+import { statusToWrite, type PondStatus } from "./status.mts";
 import { tailnetState, type Status as TailscaleStatus } from "./tailnet.mts";
 import { parseFailed, stagedHasFailed } from "./update-guard.mts";
 
@@ -23,19 +25,22 @@ const FAILED = "/var/lib/pond/failed-images";
 // Made while the page is open for the recovery code, by recovery-watch.mts.
 const RECOVERY = FLAG;
 const ISSUE = "/etc/issue.d/pond.issue";
+// What Mayfly reads of how the Pond is doing: the same lights as the screen, and the owner's shell. No secret is in it.
+const STATUS = "/run/pond/status.json";
+const SHELL_KEYS = "/var/lib/pond/shell/authorized_keys";
 const WELCOME = "/usr/lib/pond/welcome.ans";
 const EVERY_MS = 10_000;
 
-/** Reads how the Pond is doing now. Each part that doesn't answer in time counts as on its way. */
-async function view(): Promise<View> {
+/** Reads how the Pond is doing now, for the screen and for Mayfly. Each part that doesn't answer in time counts as on its way. */
+async function view(): Promise<{ readonly view: View; readonly status: PondStatus | null }> {
   const lan = homeAddress();
   if (!existsSync(DONE)) {
-    if (lan === null) return { setup: true, waiting: "network" };
+    if (lan === null) return { view: { setup: true, waiting: "network" }, status: null };
     // Up, as the Pond reaches it itself, with the firewall open to it: a phone on the home network reaches it at the address.
-    if (!(await answers({ host: "127.0.0.1", port: 80, path: "/" }))) return { setup: true, waiting: "page" };
+    if (!(await answers({ host: "127.0.0.1", port: 80, path: "/" }))) return { view: { setup: true, waiting: "page" }, status: null };
     const code = (await readFile(CODE, "utf8")).trim();
     const url = `http://pond.local/#${code}`;
-    return { setup: true, waiting: false, url, lanUrl: `http://${lan}/#${code}`, qr: await qr(url) };
+    return { view: { setup: true, waiting: false, url, lanUrl: `http://${lan}/#${code}`, qr: await qr(url) }, status: null };
   }
   const status = JSON.parse((await output("tailscale", ["status", "--json"])) || "{}") as TailscaleStatus;
   const tailnet = tailnetState(status);
@@ -55,13 +60,27 @@ async function view(): Promise<View> {
     ),
     diskCheck(disk.bavail * disk.bsize, disk.blocks * disk.bsize),
   ];
+  const pond = statusToWrite({
+    at: Date.now(),
+    host: tailnet.joined ? tailnet.host : null,
+    checks,
+    shell: shellStatus(fingerprintsOf(await output("ssh-keygen", ["-l", "-f", SHELL_KEYS])), (await output("systemctl", ["is-active", "pond-shell.service"])).trim() === "active", tailnet.joined ? tailnet.host : null),
+    timezone: (await output("timedatectl", ["show", "--property=Timezone", "--value"])).trim(),
+  });
   // Signed out of its tailnet, the Pond opens its page on the home network again, for the recovery code: it shows where, once a
   // phone could open it, as before setup. No code is in the address: the owner has it.
   if (existsSync(RECOVERY) && lan !== null && (await answers({ host: "127.0.0.1", port: 80, path: "/" }))) {
     const url = "http://pond.local/";
-    return { setup: false, page, qr: await qr(url), checks, lan, recovery: { url, lanUrl: `http://${lan}/` } };
+    return { view: { setup: false, page, qr: await qr(url), checks, lan, recovery: { url, lanUrl: `http://${lan}/` } }, status: pond };
   }
-  return { setup: false, page, qr: page === null ? null : await qr(page), checks, lan };
+  return { view: { setup: false, page, qr: page === null ? null : await qr(page), checks, lan }, status: pond };
+}
+
+/** Leaves how the Pond is doing where Mayfly reads it, whole or not at all. */
+async function writeStatus(status: PondStatus): Promise<void> {
+  await mkdir("/run/pond", { recursive: true, mode: 0o755 });
+  await writeFile(`${STATUS}.part`, JSON.stringify(status), { mode: 0o644 });
+  await rename(`${STATUS}.part`, STATUS);
 }
 
 /** The images that failed their health check on this Pond, which it never switches to again. */
@@ -103,7 +122,9 @@ async function keepShowing(): Promise<void> {
   let shown: string | undefined;
   for (;;) {
     // Nothing new when it can't tell, rather than the screen before, which may be setup's, code and all.
-    const now = await view().then((current) => screen(current, logo), () => undefined);
+    const seen = await view().then((current) => current, () => undefined);
+    const now = seen === undefined ? undefined : screen(seen.view, logo);
+    if (seen?.status != null) await writeStatus(seen.status).catch((error: unknown) => console.error(`status: ${String(error)}`));
     // Setup takes its screen away once it's done, and the code with it.
     if (now !== undefined && (now !== shown || !existsSync(ISSUE))) {
       await writeFile(ISSUE, now, { mode: 0o644 });

@@ -51,8 +51,32 @@ good := {
 		"etc/subgid": "mayfly:524288:65536\n",
 		"usr/lib/firewalld/zones/pond.xml": zone,
 		"etc/containers/policy.json": signed_policy,
+		"usr/lib/pond/sshd_config": shell_config,
+		"usr/lib/systemd/system/pond-shell.service": shell_unit,
 	},
 }
+
+shell_config := concat("\n", [
+	"# The owner's shell.",
+	"HostKey /var/lib/pond/shell/ssh_host_ed25519_key",
+	"PubkeyAuthentication yes",
+	"PasswordAuthentication no",
+	"KbdInteractiveAuthentication no",
+	"PermitEmptyPasswords no",
+	"PermitRootLogin prohibit-password",
+	"AuthenticationMethods publickey",
+	"AllowUsers root",
+	"AllowTcpForwarding no",
+	"",
+])
+
+shell_unit := concat("\n", [
+	"[Unit]",
+	"ConditionPathExists=/var/lib/pond/shell/authorized_keys",
+	"[Service]",
+	"ExecStart=/usr/sbin/sshd -D -e -f /usr/lib/pond/sshd_config $SSHD_OPTS",
+	"",
+])
 
 signed_policy := json.marshal({
 	"default": [{"type": "reject"}],
@@ -109,14 +133,14 @@ test_an_image_over_budget_is_refused if {
 test_packages_are_exactly_the_ponds if {
 	refuses(object.union(good, {"packages": {"added": array.concat(good.packages.added, ["nodejs24-npm"]), "removed": good.packages.removed}}))
 	refuses(object.union(good, {"packages": {"added": [name | some name in good.packages.added; name != "greenboot"], "removed": good.packages.removed}}))
-	refuses(object.union(good, {"packages": {"added": good.packages.added, "removed": ["openssh-server", "selinux-policy-targeted"]}}))
-	refuses(object.union(good, {"packages": {"added": good.packages.added, "removed": []}}))
+	refuses(object.union(good, {"packages": {"added": good.packages.added, "removed": ["selinux-policy-targeted"]}}))
+	refuses(object.union(good, {"packages": {"added": good.packages.added, "removed": ["openssh-server"]}}))
 }
 
 # One refusal for each, checked together.
 test_other_ways_in_and_other_engines_are_refused if {
 	paths := [
-		"usr/bin/sshd", "usr/sbin/sshd", "usr/libexec/openssh/sshd", "usr/sbin/dropbear", "usr/libexec/cockpit-ws",
+		"usr/sbin/dropbear", "usr/libexec/cockpit-ws", "usr/sbin/telnetd", "usr/bin/x11vnc",
 		"usr/bin/npm", "usr/bin/pip3", "usr/bin/gcc", "usr/local/bin/make",
 		"usr/bin/docker", "usr/bin/dockerd", "usr/bin/kubelet", "usr/local/bin/k3s",
 	]
@@ -126,6 +150,30 @@ test_other_ways_in_and_other_engines_are_refused if {
 test_what_only_sounds_like_them_passes if {
 	count(image.deny) == 0 with input as with_file(file("etc/selinux/targeted/active/modules/100/rshd", 420))
 	count(image.deny) == 0 with input as with_file(file("usr/bin/podman", 493))
+}
+
+# The owner's shell is sshd with the Pond's settings: keys only, for root only, off until a key is given.
+test_the_owners_shell_keeps_its_settings if {
+	every setting in image.shell_settings {
+		refuses(with_text(image.shell_config, replace(shell_config, setting, "# gone")))
+	}
+	refuses(object.union(object.remove(good, ["text"]), {"text": object.remove(good.text, [image.shell_config])}))
+}
+
+test_the_owners_shell_says_nothing_of_where_it_listens_or_what_it_allows_beyond if {
+	every extra in ["ListenAddress 0.0.0.0", "  listenaddress ::", "Port 2222", "Match all", "PermitUserEnvironment yes", "PermitTunnel yes", "GatewayPorts yes"] {
+		refuses(with_text(image.shell_config, concat("\n", [shell_config, extra, ""])))
+	}
+}
+
+test_the_owners_shell_runs_only_with_a_key_and_the_ponds_settings if {
+	refuses(with_text(image.shell_unit, replace(shell_unit, "ConditionPathExists=/var/lib/pond/shell/authorized_keys", "")))
+	refuses(with_text(image.shell_unit, replace(shell_unit, "-f /usr/lib/pond/sshd_config", "-f /etc/ssh/sshd_config")))
+	refuses(with_text(image.shell_unit, replace(shell_unit, " $SSHD_OPTS", " -o ListenAddress=0.0.0.0")))
+}
+
+test_the_shell_is_not_turned_on_by_the_image if {
+	refuses(with_file(link("etc/systemd/system/multi-user.target.wants/sshd.socket", "/usr/lib/systemd/system/sshd.socket")))
 }
 
 test_authorized_keys_are_refused if {

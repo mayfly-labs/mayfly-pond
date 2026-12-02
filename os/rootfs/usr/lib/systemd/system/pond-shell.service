@@ -1,0 +1,26 @@
+[Unit]
+Description=The owner's shell: SSH on the tailnet, with the keys the owner gave
+# Only while the owner has given a key. control.mts puts it there when Mayfly asks, and takes it away when Mayfly asks again, so a
+# Pond is as shut as it was until then.
+ConditionPathExists=/var/lib/pond/shell/authorized_keys
+Requires=pond-firewall.service
+After=pond-firewall.service tailscaled.service
+# Until the box is on its tailnet there is nowhere to listen, and it says so and tries again.
+StartLimitIntervalSec=0
+
+[Service]
+RuntimeDirectory=pond
+RuntimeDirectoryPreserve=yes
+# The host key, and the addresses sshd may listen on, which are the tailnet's and no others.
+ExecStartPre=/usr/bin/node-24 /usr/lib/pond/shell.mts prepare
+EnvironmentFile=-/run/pond/shell.env
+# Started by systemd and not by a script of ours, so it runs in sshd's own SELinux domain.
+ExecStart=/usr/sbin/sshd -D -e -f /usr/lib/pond/sshd_config $SSHD_OPTS
+# The firewall lets the tailnet reach it, as long as it runs.
+ExecStartPost=/usr/bin/node-24 /usr/lib/pond/shell.mts open
+ExecStopPost=/usr/bin/node-24 /usr/lib/pond/shell.mts close
+Restart=on-failure
+RestartSec=15
+
+[Install]
+WantedBy=multi-user.target

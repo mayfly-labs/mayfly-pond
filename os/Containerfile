@@ -4,12 +4,11 @@
 FROM quay.io/fedora/fedora-bootc:45@sha256:9c71e5850c7cc5f2c249c48809294b96dff2a4dfa7cd99557f6e384ed5d98e40
 
 # firewalld closes the home network, greenboot rolls back an update that fails its health check, and Node 24 runs Mayfly.
-# The SSH server goes: nothing gets into a Pond but its page.
+# The SSH server stays in the image, off: nothing gets into a Pond but its page, until its owner turns their shell on.
 # Only what they need comes with them, so no npm. Their versions are the day's Fedora, not pinned: its mirrors keep
 # only the latest of each.
 # hadolint ignore=DL3041
 RUN dnf --assumeyes --setopt=install_weak_deps=False install firewalld greenboot nodejs24 qrencode tailscale \
-    && dnf --assumeyes remove openssh-server \
     && dnf clean all \
     && rm --recursive --force /run/dnf /var/cache/ldconfig /var/cache/libdnf5 /var/cache/tailscale /var/lib/dnf /var/lib/tailscale /var/log/dnf5.log
 
@@ -21,8 +20,8 @@ COPY --from=ghcr.io/jgalego/mayfly-pond@sha256:23d6c03f1aebd457a7a5ff344d3a7d91a
 # Avahi starts with the setup page, not at boot. bootc's own timer would reboot the box whenever it found an update: the
 # Pond's download during the day and switch at night. The other one tells Fedora's mirrors every week that this system exists.
 RUN sed --in-place 's/^DefaultZone=.*/DefaultZone=pond/' /etc/firewalld/firewalld.conf \
-    && systemctl enable firewalld.service greenboot-healthcheck.service pond-recovery-watch.service pond-screen.service pond-setup.service pond-tailscale.service pond-timezone.path pond-timezone.service pond-update-apply.timer pond-update-download.timer tailscaled.service \
-    && systemctl disable avahi-daemon.service avahi-daemon.socket bootc-fetch-apply-updates.timer rpm-ostree-countme.timer \
+    && systemctl enable firewalld.service greenboot-healthcheck.service pond-control.path pond-recovery-watch.service pond-screen.service pond-setup.service pond-shell.service pond-tailscale.service pond-timezone.path pond-timezone.service pond-update-apply.timer pond-update-download.timer tailscaled.service \
+    && systemctl disable avahi-daemon.service avahi-daemon.socket bootc-fetch-apply-updates.timer rpm-ostree-countme.timer sshd.service \
     && systemctl mask bootc-fetch-apply-updates.timer \
     && systemctl --global enable mayfly.service podman-restart.service \
     && bootc container lint --fatal-warnings

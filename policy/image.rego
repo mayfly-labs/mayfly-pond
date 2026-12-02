@@ -19,16 +19,19 @@ added_packages := {
 	"gpg-pubkey",
 }
 
-removed_packages := {"openssh-server"}
+# Nothing: the SSH server stays, off, for the owner's shell.
+removed_packages := set()
 
 # The Pond's own choices among the units that start with the system or with a user's session.
 enabled_by_the_pond := {
 	"system/greenboot-success.target.requires/greenboot-healthcheck.service",
 	"system/multi-user.target.wants/firewalld.service",
 	"system/multi-user.target.wants/greenboot-healthcheck.service",
+	"system/multi-user.target.wants/pond-control.path",
 	"system/multi-user.target.wants/pond-recovery-watch.service",
 	"system/multi-user.target.wants/pond-screen.service",
 	"system/multi-user.target.wants/pond-setup.service",
+	"system/multi-user.target.wants/pond-shell.service",
 	"system/multi-user.target.wants/pond-tailscale.service",
 	"system/multi-user.target.wants/pond-timezone.path",
 	"system/multi-user.target.wants/pond-timezone.service",
@@ -139,9 +142,9 @@ capabilities := {
 	"/usr/libexec/sssd/sssd_pam cap_dac_read_search=p",
 }
 
-# Ways into the box other than its page, package managers and compilers that have no work on it, and the container
-# engines the Pond doesn't use: Podman only.
-forbidden_programs := `^usr/(local/)?(s?bin|libexec)/(.*/)?(sshd|dropbear|telnetd|in\.telnetd|rshd|rlogind|vncserver|x11vnc|xrdp|cockpit-ws|npm|npx|corepack|yarn|pnpm|pip3?|gcc|cc|g\+\+|make|docker|dockerd|containerd|kubelet|kubectl|kubeadm|k3s|crio)$`
+# Ways into the box other than its page and the owner's shell, package managers and compilers that have no work on it, and
+# the container engines the Pond doesn't use: Podman only. sshd is the owner's shell, off until they turn it on.
+forbidden_programs := `^usr/(local/)?(s?bin|libexec)/(.*/)?(dropbear|telnetd|in\.telnetd|rshd|rlogind|vncserver|x11vnc|xrdp|cockpit-ws|npm|npx|corepack|yarn|pnpm|pip3?|gcc|cc|g\+\+|make|docker|dockerd|containerd|kubelet|kubectl|kubeadm|k3s|crio)$`
 
 required_labels := {
 	"org.opencontainers.image.title",
@@ -238,6 +241,53 @@ deny contains msg if {
 	some file in input.files
 	endswith(file.path, "/authorized_keys")
 	msg := sprintf("%s lets a key in: nothing gets into a Pond but its page", [file.path])
+}
+
+# The owner's shell
+
+shell_config := "usr/lib/pond/sshd_config"
+
+shell_unit := "usr/lib/systemd/system/pond-shell.service"
+
+# What sshd is held to when the owner turns the shell on: keys only, for root only, and no way to reach what is beyond the box.
+shell_settings := {
+	"PubkeyAuthentication yes",
+	"PasswordAuthentication no",
+	"KbdInteractiveAuthentication no",
+	"PermitEmptyPasswords no",
+	"PermitRootLogin prohibit-password",
+	"AuthenticationMethods publickey",
+	"AllowUsers root",
+	"AllowTcpForwarding no",
+}
+
+deny contains msg if {
+	not input.text[shell_config]
+	msg := sprintf("%s is missing: the owner's shell has no settings", [shell_config])
+}
+
+deny contains msg if {
+	some setting in shell_settings
+	input.text[shell_config]
+	not regex.match(sprintf("(?m)^%s$", [setting]), input.text[shell_config])
+	msg := sprintf("%s must say \"%s\"", [shell_config, setting])
+}
+
+# Where it listens is for shell.mts to say, which is the tailnet and nowhere else.
+deny contains msg if {
+	regex.match(`(?mi)^\s*(ListenAddress|Port|Match|PermitUserEnvironment|PermitTunnel|GatewayPorts)\b`, input.text[shell_config])
+	msg := sprintf("%s widens what the owner's shell allows, or says where it listens", [shell_config])
+}
+
+# Off until the owner gives a key, and run with the Pond's settings alone.
+deny contains msg if {
+	not regex.match(`(?m)^ConditionPathExists=/var/lib/pond/shell/authorized_keys$`, input.text[shell_unit])
+	msg := sprintf("%s must start only while the owner has given a key", [shell_unit])
+}
+
+deny contains msg if {
+	not regex.match(`(?m)^ExecStart=/usr/sbin/sshd -D -e -f /usr/lib/pond/sshd_config \$SSHD_OPTS$`, input.text[shell_unit])
+	msg := sprintf("%s must run sshd with the Pond's settings and the addresses shell.mts chose", [shell_unit])
 }
 
 # What starts
