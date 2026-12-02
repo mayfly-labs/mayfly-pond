@@ -60,7 +60,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           amd64="$(jq --raw-output '.manifests[] | select(.platform.architecture == "amd64") | .digest' "$RUNNER_TEMP/manifest")"
-          for run in $(gh run list --workflow ci.yml --commit "$GITHUB_SHA" --status success --json databaseId --jq '.[].databaseId'); do
+          # Told apart here, not with --status: GitHub's list by status leaves out a run for a while after it has succeeded.
+          for run in $(gh run list --workflow ci.yml --commit "$GITHUB_SHA" --json databaseId,conclusion --jq '.[] | select(.conclusion == "success") | .databaseId'); do
             rm -rf "$RUNNER_TEMP/ci" && mkdir "$RUNNER_TEMP/ci"
             gh run download "$run" --name appliance-image --dir "$RUNNER_TEMP/ci" 2>/dev/null || continue
             [[ "$(cat "$RUNNER_TEMP/ci/pond.ova.image")" == "$amd64" ]] || continue
