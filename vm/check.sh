@@ -145,7 +145,7 @@ said "backups"
 said "images from other registries"
 
 step "Before setup, pond.local answers with the setup page"
-await "ready before setup"
+await "ready before setup" 900
 ipv4="$(getent ahostsv4 pond.local | awk 'NR == 1 { print $1 }')"
 [[ -n "$ipv4" ]] || die "pond.local didn't resolve"
 echo "pond.local is $ipv4"

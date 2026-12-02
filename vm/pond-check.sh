@@ -180,6 +180,9 @@ restic_works() {
   say "restic backs a file up and restores it as mayfly: $(restic version | head --lines 1)"
 }
 
+# What the check's S3 server is doing, for when a backup to it goes wrong.
+s3_said() { echo "S3 server $(as_mayfly podman ps --all --filter name=pond-check-s3 --format '{{.Status}}'): $(as_mayfly podman logs --tail 6 pond-check-s3 2>&1 | tr '\n' ' ' | cut --characters 1-500)"; }
+
 # The night's backup, end to end: the Mayfly the Pond ships backs it up with restic to an S3 server, run here as a container of
 # mayfly's, when the timer's unit asks, and what it kept is restored and read. Where the backups go is written where Mayfly keeps it,
 # as its Settings would write it.
@@ -193,6 +196,8 @@ backups_work() {
     [[ "$(curl --silent --max-time 2 --output /dev/null --write-out '%{http_code}' http://127.0.0.1:7070/)" != 000 ]] && break
     sleep 1
   done
+  [[ "$(curl --silent --max-time 2 --output /dev/null --write-out '%{http_code}' http://127.0.0.1:7070/)" != 000 ]] || failed "the S3 server never answered: $(s3_said)"
+  say "the S3 server answers"
   runuser --user mayfly -- node-24 --eval '
     const fs = require("node:fs");
     let secrets = { keys: {} };
@@ -200,9 +205,17 @@ backups_work() {
     secrets.backup = { endpoint: "http://127.0.0.1:7070", bucket: "pond-check", accessKey: "pondcheck", secretKey: "pondchecksecret123", password: "a-backup-password-for-checks" };
     fs.writeFileSync(process.argv[1], JSON.stringify(secrets), { mode: 0o600 });
   ' "$data/secrets.json" || failed "couldn't tell Mayfly where to back up to"
-  systemctl start pond-backup.service || failed "pond-backup.service failed"
+  systemctl start --no-block pond-backup.service || failed "pond-backup.service didn't start"
+  for _ in $(seq 120); do
+    [[ -s "$data/backup-status.json" ]] && break
+    sleep 1
+  done
   status="$(cat "$data/backup-status.json" 2>/dev/null)"
-  [[ "$status" == *'"problem":null'* ]] || failed "the night's backup didn't finish: ${status:-Mayfly wrote nothing}; $(journalctl --boot --no-pager --output cat _SYSTEMD_USER_UNIT=mayfly.service | grep backup | tail --lines 3)"
+  [[ "$status" == *'"problem":null'* ]] || failed "the night's backup didn't finish: ${status:-Mayfly wrote nothing in two minutes}; unit $(systemctl is-active pond-backup.service); $(s3_said); mayfly: $(journalctl --boot --no-pager --output cat _SYSTEMD_USER_UNIT=mayfly.service | tail --lines 4 | cut --characters 1-200); restic: $(pgrep --list-full restic | head --lines 2 | cut --characters 1-160)"
+  for _ in $(seq 60); do
+    [[ "$(systemctl is-active pond-backup.service)" != activating ]] && break
+    sleep 1
+  done
   as_mayfly env "${unlock[@]}" restic --repo s3:http://127.0.0.1:7070/pond-check restore latest --target "$back" --quiet || failed "the backup couldn't be restored"
   staged="$back$data/backup-staging"
   [[ -s "$staged/secrets.json" && -d "$staged/records" ]] || failed "the backup holds neither the secrets nor the records: $(find "$back" -maxdepth 8 | head -20 | tr '\n' ' ')"
