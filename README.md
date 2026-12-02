@@ -1,7 +1,7 @@
 <div align="center">
 
 <h1>
-<img src="assets/logo.svg" alt="" width="260"><br>
+<img src="assets/logo-animated.svg" alt="" width="260"><br>
 Mayfly Pond
 </h1>
 
@@ -12,6 +12,9 @@ Mayfly Pond
 <a href="https://docs.fedoraproject.org/en-US/bootc/"><img alt="Fedora bootc 45" src="https://img.shields.io/badge/Fedora%20bootc-45-51A2DA?style=flat-square&logo=fedora&logoColor=white"></a>
 <a href="https://podman.io"><img alt="Runs on Podman, rootless" src="https://img.shields.io/badge/runs%20on-Podman%2C%20rootless-892CA0?style=flat-square&logo=podman&logoColor=white"></a>
 <a href="https://tailscale.com"><img alt="Network: Tailscale" src="https://img.shields.io/badge/network-Tailscale-242424?style=flat-square&logo=tailscale&logoColor=white"></a>
+</p>
+
+<p>
 <a href="https://www.openpolicyagent.org/"><img alt="Held to policy: OPA" src="https://img.shields.io/badge/held%20to%20policy-OPA-7D9199?style=flat-square&logo=openpolicyagent&logoColor=white"></a>
 <img alt="SELinux: enforcing" src="https://img.shields.io/badge/SELinux-enforcing-2A1E3F?style=flat-square">
 <img alt="Architectures: x86_64 and aarch64" src="https://img.shields.io/badge/arch-x86__64%20%C2%B7%20aarch64-2A1E3F?style=flat-square">
