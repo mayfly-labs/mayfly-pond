@@ -64,11 +64,15 @@ ask() {
   failed "the helper didn't answer the request $id"
 }
 
+# mayfly's login shell, as the account database has it.
+mayfly_signs_in_with() { getent passwd mayfly | cut --delimiter=: --fields=7; }
+
 # The owner's shell, as vm/check.sh sees it from the home network. A VM has no tailnet, so the shell listens on every address, IPv4
 # and IPv6 apart as sshd keeps them, and lets the home network in, which only root can set, in a drop-in that a Pond has no use for.
 shell_check() {
   local key
   [[ "$(systemctl is-enabled sshd.service 2>&1)" != enabled ]] || failed "sshd is turned on by the image"
+  [[ "$(mayfly_signs_in_with)" == /usr/sbin/nologin ]] || failed "mayfly can sign in before the owner asked: its shell is $(mayfly_signs_in_with)"
   systemctl is-active --quiet pond-shell.service && failed "the shell runs before the owner asked for it"
   mkdir --parents /etc/systemd/system/pond-shell.service.d
   printf '[Service]\nEnvironment="POND_SHELL_LISTEN=0.0.0.0,::" "POND_SHELL_SOURCES=192.168.77.0/24,fe80::/10"\n' >/etc/systemd/system/pond-shell.service.d/check.conf
@@ -99,9 +103,8 @@ shell_check() {
     sleep 1
   done
   [[ "$(runuser --user mayfly -- node-24 --eval 'console.log(JSON.parse(require("node:fs").readFileSync("/run/pond/status.json", "utf8")).shell.keys.length)')" == 1 ]] || failed "mayfly can't read that the shell is on, with one key"
+  [[ "$(mayfly_signs_in_with)" == /bin/bash ]] || failed "mayfly can't sign in while the shell is on: its shell is $(mayfly_signs_in_with)"
   say "shell on, and status tells mayfly so"
-  say "shell rules $(firewall-cmd --zone=pond --list-rich-rules 2>&1 | tr '\n' ' ')"
-  journalctl --boot --no-pager --output cat --unit pond-shell.service | tail --lines 6 | sed 's/^/POND-CHECK shell journal: /'
   listeners
   word shelled
 
@@ -109,6 +112,7 @@ shell_check() {
   for _ in $(seq 30); do systemctl is-active --quiet pond-shell.service || break; sleep 1; done
   systemctl is-active --quiet pond-shell.service && failed "the shell runs after the owner turned it off"
   [[ ! -e /var/lib/pond/shell/authorized_keys ]] || failed "the owner's key is still in place"
+  [[ "$(mayfly_signs_in_with)" == /usr/sbin/nologin ]] || failed "mayfly can still sign in with the shell off: its shell is $(mayfly_signs_in_with)"
   say "shell off"
   listeners
 }

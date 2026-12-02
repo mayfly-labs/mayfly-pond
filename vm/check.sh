@@ -233,7 +233,7 @@ ssh-keygen -q -t ed25519 -N '' -C stranger -f /tmp/stranger-key
 ssh_to() {
   local key="$1" address="$2"
   shift 2
-  ssh -i "$key" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=10 "root@$address" "$@"
+  ssh -i "$key" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=10 "${SSH_USER:-root}@$address" "$@"
 }
 await "shell refuses what isn't a key, and a request that is a link" 300
 said "shell refuses"
@@ -247,7 +247,16 @@ echo "port 22 at $ipv4 answers: ${probe:-nothing}"
 reachable "22" ""
 [[ "$(ssh_to /tmp/owner-key "$ipv4" 'id --user; getenforce')" == $'0\nEnforcing' ]] || die "The owner's key didn't open a root shell on an enforcing Pond"
 echo "the owner's key opens a root shell, with SELinux enforcing"
+# The same key signs in as mayfly, which runs the apps: it sees them with Podman, and nothing that is root's.
+# shellcheck disable=SC2016  # Podman's template is for the Pond's shell to pass on.
+mine="$(SSH_USER=mayfly ssh_to /tmp/owner-key "$ipv4" 'id --user --name; test "$(id --user)" != 0 && echo unprivileged
+  podman ps --filter name=pond-check-pause --format "{{.State}}"
+  cat /var/lib/pond/setup-code 2>/dev/null || echo unread
+  sudo --non-interactive true 2>/dev/null || echo no-sudo' || true)"
+[[ "$mine" == $'mayfly\nunprivileged\nrunning\nunread\nno-sudo' ]] || die "Signing in as mayfly gave: ${mine:-nothing}"
+echo "and signs in as mayfly, which sees its apps with Podman and nothing of root's"
 if ssh_to /tmp/stranger-key "$ipv4" true 2>/dev/null; then die "A key the owner didn't give opened the shell"; fi
+if SSH_USER=mayfly ssh_to /tmp/stranger-key "$ipv4" true 2>/dev/null; then die "A key the owner didn't give signed in as mayfly"; fi
 password="$(ssh -o PreferredAuthentications=password -o PubkeyAuthentication=no -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=10 "root@$ipv4" true 2>&1 || true)"
 [[ "$password" == *"Permission denied (publickey)"* ]] || die "The shell offers more than keys: $password"
 echo "a key the owner didn't give is refused, and the shell takes nothing but keys"
