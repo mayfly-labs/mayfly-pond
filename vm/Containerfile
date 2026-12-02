@@ -1,9 +1,10 @@
-# What it takes to run the Pond in a VM without root: QEMU, and a home network to put around it, with a router's DHCP
-# and DNS, a phone's way of finding pond.local and reading the QR code on its screen, and a look at every port from outside.
+# What it takes to run the Pond in a VM without root: QEMU, with the UEFI firmware of a PC, and a home network to put around
+# it, with a router's DHCP and DNS, a phone's way of finding pond.local and reading the QR code on its screen, and a look at
+# every port from outside.
 FROM quay.io/fedora/fedora:45@sha256:fbe1575f6e7554c556c99aa0e5c3e6d587944b7d99e6d1cb82f4ad939f312e9f
 
 # hadolint ignore=DL3041
 RUN dnf --assumeyes --setopt=install_weak_deps=False install \
-        avahi curl dnsmasq iproute iputils jq nftables nmap nmap-ncat nss-mdns openssh-clients qemu-img qemu-system-x86-core tesseract \
+        avahi curl dnsmasq edk2-ovmf iproute iputils jq nftables nmap nmap-ncat nss-mdns openssh-clients qemu-img qemu-system-x86-core tesseract \
         tesseract-langpack-eng xz zbar \
     && dnf clean all

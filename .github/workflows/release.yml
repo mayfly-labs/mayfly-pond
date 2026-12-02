@@ -2,7 +2,8 @@ name: Release
 
 # A release is a version tag, vX.Y.Z, on a commit of main's that CI has tested, signed and published. It ships that very
 # image, by its digest, under the version and as stable, which every Pond updates from, so the owner's signature still
-# matches. And it attaches the appliance made from it, once the appliance has booted as VirtualBox would run it.
+# matches. And it attaches the appliance and the USB installer made from it, once the appliance has booted as VirtualBox
+# would run it, and the installer has put a Pond onto a PC's disk.
 on:
   push:
     tags: ["v*"]
@@ -14,7 +15,7 @@ jobs:
   release:
     name: Release the published image, with the appliance made from it
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 90
     concurrency: release
     permissions:
       contents: write
@@ -52,9 +53,9 @@ jobs:
             --insecure-ignore-tlog=true "$IMAGE@$digest" >/dev/null
           echo "DIGEST=$digest" >>"$GITHUB_ENV"
           echo "$IMAGE@$digest, signed with the owner's key"
-      # CI keeps the appliance it made and booted from the very image it published, a week. A night's build can give the
-      # commit a newer image since, and an older commit's is gone, so the release makes its own when none is from this one.
-      - name: Find the appliance CI made from this image
+      # CI keeps the appliance and the installer it made and tried from the very image it published, a week. A night's build can
+      # give the commit a newer image since, and an older commit's are gone, so the release makes its own when none are from this one.
+      - name: Find the appliance and the installer CI made from this image
         id: ci
         env:
           GH_TOKEN: ${{ github.token }}
@@ -64,15 +65,17 @@ jobs:
           for run in $(gh run list --workflow ci.yml --commit "$GITHUB_SHA" --json databaseId,conclusion --jq '.[] | select(.conclusion == "success") | .databaseId'); do
             rm -rf "$RUNNER_TEMP/ci" && mkdir "$RUNNER_TEMP/ci"
             gh run download "$run" --name appliance-image --dir "$RUNNER_TEMP/ci" 2>/dev/null || continue
-            [[ "$(cat "$RUNNER_TEMP/ci/pond.ova.image")" == "$amd64" ]] || continue
+            gh run download "$run" --name installer-image --dir "$RUNNER_TEMP/ci" 2>/dev/null || continue
+            [[ "$(cat "$RUNNER_TEMP/ci/pond.ova.image")" == "$amd64" && "$(cat "$RUNNER_TEMP/ci/pond-installer.image")" == "$amd64" ]] || continue
             gh run download "$run" --name appliance --dir out
+            gh run download "$run" --name installer --dir out
             echo "found=true" >>"$GITHUB_OUTPUT"
-            echo "The appliance CI run $run made and booted from $amd64"
+            echo "The appliance and the installer CI run $run made and tried from $amd64"
             exit 0
           done
           echo "found=false" >>"$GITHUB_OUTPUT"
-          echo "CI kept no appliance made from $amd64, so the release makes one"
-      # The installer's disk, the Pond's and Fedora CoreOS take about 15 GB between them.
+          echo "CI kept no appliance and installer made from $amd64, so the release makes them"
+      # The installers' disks, the Pond's and Fedora CoreOS take about 20 GB between them.
       - name: Make room for the disks
         if: steps.ci.outputs.found != 'true'
         run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
@@ -85,7 +88,7 @@ jobs:
       - name: Fetch the image for x86_64
         if: steps.ci.outputs.found != 'true'
         run: podman tag "$(podman pull --quiet --arch amd64 "$IMAGE@$DIGEST")" localhost/pond
-      - name: Make the appliance from it, and boot it as VirtualBox would
+      - name: Make the appliance and the installer from it, and try each
         if: steps.ci.outputs.found != 'true'
         # With the VM's tools on the newest Fedora, as CI does: quay.io soon forgets the digest their Containerfile names.
         run: |
@@ -94,9 +97,12 @@ jobs:
           export POND_VM_BASE
           vm/disk.sh --appliance
           vm/appliance.sh
-      - name: Sum the appliance
-        run: (cd out && sha256sum pond.ova >pond.ova.sha256)
-      - name: Keep the appliance's console's logs, and what its screen showed
+          rm -f out/appliance.qcow2
+          vm/disk.sh --installer
+          vm/installer.sh
+      - name: Sum the appliance and the installer
+        run: (cd out && sha256sum pond.ova >pond.ova.sha256 && sha256sum pond-installer.img.xz >pond-installer.img.xz.sha256)
+      - name: Keep their consoles' logs, and what their screens showed
         if: always() && steps.ci.outputs.found != 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -105,10 +111,15 @@ jobs:
             out/install.log
             out/appliance.log
             out/appliance-screen.ppm
+            out/installer.log
+            out/installed.log
+            out/installer-*.ppm
           if-no-files-found: ignore
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: out/pond.ova
+          subject-path: |
+            out/pond.ova
+            out/pond-installer.img.xz
       # The same digest under new names: the owner's signature, kept by digest, holds for each.
       - name: Ship the image as the version, and as stable for every Pond
         env:
@@ -120,10 +131,10 @@ jobs:
           pixi exec --spec "cosign==3.1.4" cosign verify --new-bundle-format=false --key os/rootfs/etc/pki/containers/pond.pub \
             --insecure-ignore-tlog=true "$IMAGE:stable" >/dev/null
           echo "$IMAGE:$VERSION and :stable are $DIGEST"
-      - name: Publish the release, with the appliance
+      - name: Publish the release, with the appliance and the installer
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           envsubst '$VERSION $DIGEST $GITHUB_REF_NAME' <.github/release-notes.md >"$RUNNER_TEMP/notes.md"
-          gh release create "$GITHUB_REF_NAME" out/pond.ova out/pond.ova.sha256 --verify-tag --title "Pond $VERSION" \
+          gh release create "$GITHUB_REF_NAME" out/pond.ova out/pond.ova.sha256 out/pond-installer.img.xz out/pond-installer.img.xz.sha256 --verify-tag --title "Pond $VERSION" \
             --notes-file "$RUNNER_TEMP/notes.md" --generate-notes

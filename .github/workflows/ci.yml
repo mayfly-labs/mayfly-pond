@@ -282,11 +282,78 @@ jobs:
           path: out/pond.ova.image
           retention-days: 7
 
+  # Beside them too: the USB stick that installs a Pond onto a computer's own disk, tried in a VM made like a small PC.
+  installer:
+    name: The USB installer on a PC
+    needs: [base, image]
+    if: needs.base.outputs.build == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      POND_VM_BASE: ${{ needs.base.outputs.tools }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: prefix-dev/setup-pixi@9936258fee697aff89b3fed6ca1f80a382ef694e # v0.11.3
+        with:
+          locked: true
+          cache: true
+      - uses: ./.github/actions/setup-podman
+      - name: Make room for the disks
+        run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
+      - name: Let the runner's user use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Fetch the image the proof kept
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule')
+        run: |
+          podman tag "$(podman pull --quiet "docker://ghcr.io/mayfly-labs/pond:ci-$GITHUB_SHA-$GITHUB_RUN_ID-x86_64")" localhost/pond
+          # The image the stick is made from, by its digest, for a release to know it by.
+          mkdir -p out
+          echo "sha256:$(skopeo inspect --raw "docker://ghcr.io/mayfly-labs/pond:ci-$GITHUB_SHA-$GITHUB_RUN_ID-x86_64" | sha256sum | cut --delimiter ' ' --fields 1)" >out/pond-installer.image
+      - name: Build the image
+        if: ${{ !(github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule')) }}
+        env:
+          POND_BASE: ${{ needs.base.outputs.base }}
+        run: podman build --from "$POND_BASE" --build-arg REVISION="$GITHUB_SHA" --tag localhost/pond os
+      - name: Make the stick's disk
+        run: vm/disk.sh --installer
+      - name: Install a Pond from it onto a PC's disk, and set that Pond up from its screen
+        run: vm/installer.sh
+      - name: Keep the PC's consoles, and what its screen showed
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: installer-consoles
+          path: |
+            out/install.log
+            out/installer.log
+            out/installed.log
+            out/installer-*.ppm
+          if-no-files-found: ignore
+      # Kept, like the appliance, from a run that publishes, for a release of its image to attach, and when asked for.
+      - name: Keep the stick's image a week
+        if: inputs.appliance || (github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule'))
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: installer
+          path: out/pond-installer.img.xz
+          retention-days: 7
+          compression-level: 0
+      - name: Keep what image it was made from
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: installer-image
+          path: out/pond-installer.image
+          retention-days: 7
+
   publish:
     name: Publish the image, signed
     # A push publishes, and the night's build. A run by hand is for its appliance, and leaves boxes be.
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule')
-    needs: [checks, commits, image, vm, appliance]
+    needs: [checks, commits, image, vm, appliance, installer]
     runs-on: ubuntu-24.04
     # Only this job can sign, and one at a time, so beta moves in order. Its environment deploys from main alone: with the signing key
     # among its secrets rather than the repository's, no other branch's workflow can read it.
