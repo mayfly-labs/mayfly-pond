@@ -10,10 +10,10 @@
   <body>
     <main>
       <img src="logo.svg" alt="" class="logo">
-      <h1>Set up your Pond</h1>
+      <h1 id="title">Set up your Pond</h1>
 
       <section data-step="code">
-        <p>Type the code your Pond shows</p>
+        <p id="code-prompt">Type the code your Pond shows</p>
         <form id="code-form">
           <input id="code" type="text" required autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX" aria-label="Setup code">
           <button type="submit">Go on</button>
@@ -24,6 +24,7 @@
       <section data-step="join" hidden>
         <h2>Join your tailnet</h2>
         <p>Sign in with the account your phone's Tailscale app uses</p>
+        <p id="join-recovery" class="quiet" hidden>If the old Pond is still listed in Machines in Tailscale's admin console, remove it there first, so this one takes its name and your phone finds it where it was</p>
         <a id="login" class="button" target="_blank" rel="noopener" hidden>Sign in to Tailscale</a>
         <p id="login-wait" class="quiet">Asking Tailscale for a link…</p>
       </section>

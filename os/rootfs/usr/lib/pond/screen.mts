@@ -9,6 +9,8 @@ import { readFile, statfs, writeFile } from "node:fs/promises";
 import { request, type RequestOptions } from "node:http";
 import { promisify } from "node:util";
 import { diskCheck, healthCheck, homeAddress, logoOf, screen, tailscaleCheck, timeOfDay, updatesCheck, type BootcStatus, type Check, type View } from "./screen-view.mts";
+import { FLAG } from "./recovery-rules.mts";
+import { PAGE_PORT } from "./setup-flow.mts";
 import { tailnetState, type Status as TailscaleStatus } from "./tailnet.mts";
 import { parseFailed, stagedHasFailed } from "./update-guard.mts";
 
@@ -18,10 +20,10 @@ const run = promisify(execFile);
 const CODE = "/var/lib/pond/setup-code";
 const DONE = "/var/lib/pond/setup-done";
 const FAILED = "/var/lib/pond/failed-images";
+// Made while the page is open for the recovery code, by recovery-watch.mts.
+const RECOVERY = FLAG;
 const ISSUE = "/etc/issue.d/pond.issue";
 const WELCOME = "/usr/lib/pond/welcome.ans";
-// Mayfly's own choice of port for its page, which nothing else on a Pond takes.
-const PAGE_PORT = 38099;
 const EVERY_MS = 10_000;
 
 /** Reads how the Pond is doing now. Each part that doesn't answer in time counts as on its way. */
@@ -53,6 +55,12 @@ async function view(): Promise<View> {
     ),
     diskCheck(disk.bavail * disk.bsize, disk.blocks * disk.bsize),
   ];
+  // Signed out of its tailnet, the Pond opens its page on the home network again, for the recovery code: it shows where, once a
+  // phone could open it, as before setup. No code is in the address: the owner has it.
+  if (existsSync(RECOVERY) && lan !== null && (await answers({ host: "127.0.0.1", port: 80, path: "/" }))) {
+    const url = "http://pond.local/";
+    return { setup: false, page, qr: await qr(url), checks, lan, recovery: { url, lanUrl: `http://${lan}/` } };
+  }
   return { setup: false, page, qr: page === null ? null : await qr(page), checks, lan };
 }
 

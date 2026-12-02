@@ -25,6 +25,15 @@ const status: View = {
   lan: "192.168.1.23",
 };
 
+const signedOut: View = {
+  setup: false,
+  page: null,
+  qr: QR,
+  checks: [{ name: "Tailscale", light: "bad", text: "signed out, so no one reaches Mayfly" }],
+  lan: "192.168.1.23",
+  recovery: { url: "http://pond.local/", lanUrl: "http://192.168.1.23/" },
+};
+
 describe("the Pond's screen", () => {
   it("keeps the logo alone from the welcome's art, its colours kept, and every row as wide", () => {
     assert.ok(logo.length >= 20);
@@ -60,8 +69,19 @@ describe("the Pond's screen", () => {
     assert.doesNotMatch(text, /#[0-9A-Z]{4}-/);
   });
 
+  it("signed out of Tailscale, says where to bring the Pond back from a phone on the home network, with no code in the address", () => {
+    const text = shown(screen(signedOut, logo));
+
+    assert.ok(text.includes("http://pond.local/"));
+    assert.ok(text.includes("http://192.168.1.23/"));
+    assert.match(text, /Scan with a phone on this network/);
+    assert.match(text, /recovery code/);
+    assert.doesNotMatch(text, /#[0-9A-Z]{4}-|where nothing answers/);
+    assert.match(shown(screen(status, logo)), /Scan with a phone on your tailnet/);
+  });
+
   it("starts with a clean screen, so the system's own greeting goes, and fits 80 columns", () => {
-    for (const view of [noNetwork, starting, setup, status]) {
+    for (const view of [noNetwork, starting, setup, status, signedOut]) {
       const text = screen(view, logo);
       assert.ok(text.startsWith("\x1b[2J\x1b[H"));
       for (const line of shown(text).split("\n")) assert.ok([...line].length <= 80, line);
@@ -69,7 +89,7 @@ describe("the Pond's screen", () => {
   });
 
   it("holds no backslash, which the console's agetty would read as one of its own escapes", () => {
-    assert.doesNotMatch([noNetwork, starting, setup, status].map((view) => screen(view, logo)).join(""), /\\/);
+    assert.doesNotMatch([noNetwork, starting, setup, status, signedOut].map((view) => screen(view, logo)).join(""), /\\/);
   });
 });
 

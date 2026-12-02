@@ -20,6 +20,18 @@ element("mine").addEventListener("click", () => void confirm(true));
 element("not-mine").addEventListener("click", () => void confirm(false));
 element("keep-expiry").addEventListener("click", () => void keepExpiry());
 
+// The page that takes the recovery code of a Pond signed out of its tailnet, not first setup's.
+void fetch("/mode")
+  .then((response) => response.json())
+  .then(({ recovery }) => {
+    if (recovery !== true) return;
+    element("title").textContent = "Bring your Pond back";
+    element("code-prompt").textContent = "Type the recovery code Mayfly showed you once, after your phone paired";
+    element("code").placeholder = "XXXXX-XXXXX-XXXXX-XXXXX-XXXXX";
+    element("join-recovery").hidden = false;
+  })
+  .catch(() => undefined);
+
 if (fromLink !== undefined) void enter(fromLink);
 else if (token !== null) follow();
 else show("code");

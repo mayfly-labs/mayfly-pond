@@ -20,7 +20,15 @@ export interface Check {
 export type View =
   | { readonly setup: true; readonly waiting: "network" | "page" }
   | { readonly setup: true; readonly waiting: false; readonly url: string; readonly lanUrl: string; readonly qr: string }
-  | { readonly setup: false; readonly page: string | null; readonly qr: string | null; readonly checks: readonly Check[]; readonly lan: string | null };
+  | {
+      readonly setup: false;
+      readonly page: string | null;
+      readonly qr: string | null;
+      readonly checks: readonly Check[];
+      readonly lan: string | null;
+      /** The Pond is signed out of its tailnet and its page is open on the home network again, for the recovery code. */
+      readonly recovery?: { readonly url: string; readonly lanUrl: string };
+    };
 
 const ESC = "\x1b";
 const RESET = `${ESC}[0m`;
@@ -36,7 +44,8 @@ const BOLD = `${ESC}[1m`;
 /** The screen, from the top: the logo with the QR code beside it, then the words. */
 export function screen(view: View, logo: readonly string[]): string {
   const qr = !view.setup ? view.qr : view.waiting === false ? view.qr : null;
-  const right = qr === null ? [] : [...lines(qr), `${QUIET}Scan with a phone on ${view.setup ? "this network" : "your tailnet"}${RESET}`];
+  const onHomeNetwork = view.setup || view.recovery !== undefined;
+  const right = qr === null ? [] : [...lines(qr), `${QUIET}Scan with a phone on ${onHomeNetwork ? "this network" : "your tailnet"}${RESET}`];
   const top = beside(logo, LOGO_COLUMNS, right);
   const words = !view.setup ? statusWords(view) : view.waiting === false ? setupWords(view) : waitingWords(view.waiting);
   return `${CLEAR}${[...top, "", ...words].join("\n")}\n\n`;
@@ -65,12 +74,31 @@ function waitingWords(on: "network" | "page"): string[] {
   ];
 }
 
-function statusWords({ page, checks, lan }: Extract<View, { setup: false }>): string[] {
+function statusWords({ page, checks, lan, recovery }: Extract<View, { setup: false }>): string[] {
   const width = Math.max(...checks.map((check) => check.name.length));
   return [
     ...(page === null ? [] : [`${BOLD}Mayfly${RESET} is at ${page}`, ""]),
+    ...(recovery === undefined ? [] : recoveryWords(recovery)),
     ...checks.map(({ name, light, text }) => `${LIGHTS[light]} ${name.padEnd(width)}  ${text}`),
-    ...(lan === null ? [] : ["", `${QUIET}On your home network at ${lan}, where nothing answers${RESET}`]),
+    ...(lan === null || recovery !== undefined ? [] : ["", `${QUIET}On your home network at ${lan}, where nothing answers${RESET}`]),
+  ];
+}
+
+// The Pond lost its tailnet, so nothing reaches Mayfly, and the owner's recovery code is the way back.
+function recoveryWords({ url, lanUrl }: { readonly url: string; readonly lanUrl: string }): string[] {
+  return [
+    `${BOLD}Bring this Pond back to your tailnet${RESET} from a phone on this network:`,
+    "scan the code, or open",
+    "",
+    `    ${url}`,
+    "",
+    `${QUIET}or, if pond.local doesn't open,${RESET}`,
+    "",
+    `    ${lanUrl}`,
+    "",
+    "and type the recovery code Mayfly showed once, after your phone paired.",
+    "Your apps and their data stay.",
+    "",
   ];
 }
 

@@ -4,9 +4,10 @@ import { LOCKED_MS, setupFlow, WRONG_CODES, type Mayfly, type TailnetState } fro
 import { tailnetState } from "../rootfs/usr/lib/pond/tailnet.mts";
 
 const CODE = "K7QM-2XRV-9PDW-T4HB";
+const RECOVERY = "AB12C-DEF34-GH56J-KMNPQ-RSTVW";
 const JOINED: TailnetState = { joined: true, account: "you@example.com", host: "pond.tail1a2b.ts.net", https: true, keyExpires: false };
 
-function setUp(net: TailnetState = { joined: false, loginUrl: null }, mayfly: Partial<Mayfly> = {}) {
+function setUp(net: TailnetState = { joined: false, loginUrl: null }, mayfly: Partial<Mayfly> = {}, recovery = false) {
   let clock = 0;
   const calls: string[] = [];
   const tailnet = {
@@ -19,20 +20,20 @@ function setUp(net: TailnetState = { joined: false, loginUrl: null }, mayfly: Pa
       tailnet.state = { joined: false, loginUrl: null };
     },
   };
-  const flow = setupFlow(CODE, {
+  const flow = setupFlow(recovery ? null : CODE, {
     tailnet: { state: async () => tailnet.state, join: tailnet.join, leave: tailnet.leave },
-    mayfly: { ownerPairing: async () => ({ url: "https://pond.tail1a2b.ts.net:38099/#pair=code", expires: clock + 300_000 }), ownerPaired: async () => false, ...mayfly },
+    mayfly: { ownerPairing: async () => ({ url: "https://pond.tail1a2b.ts.net:38099/#pair=code", expires: clock + 300_000 }), ownerPaired: async () => false, recoveryWorks: async (tried) => tried.toUpperCase().replaceAll(/[\s-]/g, "") === RECOVERY.replaceAll("-", ""), ...mayfly },
     now: () => clock,
   });
   return { flow, calls, tailnet, tick: (ms: number) => void (clock += ms) };
 }
 
 describe("setup's code", () => {
-  it("gives whoever brings it a token, however they type it, and the token before stops working", () => {
+  it("gives whoever brings it a token, however they type it, and the token before stops working", async () => {
     const { flow } = setUp();
 
-    const first = flow.enter(CODE);
-    const second = flow.enter(" k7qm 2xrv-9pdw t4hb ");
+    const first = await flow.enter(CODE);
+    const second = await flow.enter(" k7qm 2xrv-9pdw t4hb ");
 
     assert.ok("token" in first && "token" in second);
     assert.equal(flow.allows(first.token), false);
@@ -40,18 +41,18 @@ describe("setup's code", () => {
     assert.equal(flow.allows(undefined), false);
   });
 
-  it("stops listening to wrong codes for a minute after five of them, and never to the right one", () => {
+  it("stops listening to wrong codes for a minute after five of them, and never to the right one", async () => {
     const { flow, tick } = setUp();
 
-    for (let tried = 1; tried < WRONG_CODES; tried++) assert.deepEqual(flow.enter("WRONG"), { refused: "wrong" });
-    flow.enter("WRONG");
+    for (let tried = 1; tried < WRONG_CODES; tried++) assert.deepEqual(await flow.enter("WRONG"), { refused: "wrong" });
+    await flow.enter("WRONG");
 
-    assert.deepEqual(flow.enter("WRONG"), { refused: "locked", retryIn: LOCKED_MS });
+    assert.deepEqual(await flow.enter("WRONG"), { refused: "locked", retryIn: LOCKED_MS });
     // Whoever else is on the home network can keep wrong codes coming, and never keep the owner out.
-    assert.ok("token" in flow.enter(CODE));
-    assert.deepEqual(flow.enter("WRONG"), { refused: "wrong" });
+    assert.ok("token" in (await flow.enter(CODE)));
+    assert.deepEqual(await flow.enter("WRONG"), { refused: "wrong" });
     tick(LOCKED_MS);
-    assert.deepEqual(flow.enter("WRONG"), { refused: "wrong" });
+    assert.deepEqual(await flow.enter("WRONG"), { refused: "wrong" });
   });
 });
 
@@ -179,6 +180,56 @@ describe("when setup has run its course", () => {
 
     assert.equal(await flow.finished(), false);
     assert.deepEqual(calls, []);
+  });
+});
+
+describe("recovery, for a Pond signed out of its tailnet", () => {
+  it("takes the owner's recovery code, as Mayfly checks it however it is typed, and no setup code", async () => {
+    const { flow } = setUp(undefined, {}, true);
+
+    assert.equal(flow.recovery, true);
+    assert.deepEqual(await flow.enter(CODE), { refused: "wrong" });
+    assert.ok("token" in (await flow.enter(" ab12c-def34-gh56j kmnpq-rstvw ")));
+    assert.equal(setUp().flow.recovery, false);
+  });
+
+  it("refuses every code when Mayfly can't be asked, and locks wrong ones out, never the right one", async () => {
+    const { flow } = setUp(undefined, { recoveryWorks: async () => Promise.reject(new Error("Mayfly is starting")) }, true);
+
+    assert.deepEqual(await flow.enter(RECOVERY), { refused: "wrong" });
+    const { flow: asked, tick } = setUp(undefined, {}, true);
+    for (let tried = 0; tried < WRONG_CODES; tried++) await asked.enter("WRONG");
+    assert.deepEqual(await asked.enter("WRONG"), { refused: "locked", retryIn: LOCKED_MS });
+    assert.ok("token" in (await asked.enter(RECOVERY)));
+    tick(LOCKED_MS);
+  });
+
+  it("joins a tailnet again, asks whose it is, waits for HTTPS and a key that doesn't expire, and pairs nothing", async () => {
+    let asked = 0;
+    const { flow, tailnet, calls } = setUp(undefined, { ownerPairing: async () => (asked++, { problem: "never asked" }), ownerPaired: async () => (asked++, false) }, true);
+
+    assert.deepEqual(await flow.step(), { step: "join", loginUrl: null });
+    tailnet.state = { ...JOINED, https: false, keyExpires: true };
+    assert.deepEqual(await flow.step(), { step: "confirm", account: "you@example.com" });
+    await flow.confirm(true);
+    assert.deepEqual(await flow.step(), { step: "https" });
+    tailnet.state = { ...JOINED, keyExpires: true };
+    assert.deepEqual(await flow.step(), { step: "expiry" });
+    tailnet.state = JOINED;
+
+    assert.deepEqual(await flow.step(), { step: "done", host: "pond.tail1a2b.ts.net", page: "https://pond.tail1a2b.ts.net:38099/" });
+    assert.equal(asked, 0);
+    assert.deepEqual(calls, ["join"]);
+  });
+
+  it("has run its course when the box is back on the owner's tailnet, with no device to pair", async () => {
+    const { flow, tailnet } = setUp(JOINED, {}, true);
+
+    assert.equal(await flow.finished(), false);
+    await flow.confirm(true);
+    assert.equal(await flow.finished(), true);
+    tailnet.state = { ...JOINED, keyExpires: true };
+    assert.equal(await flow.finished(), false);
   });
 });
 

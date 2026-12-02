@@ -73,6 +73,7 @@ async function answer(request: IncomingMessage, response: ServerResponse, flow: 
   const path = new URL(request.url ?? "/", "http://pond.local").pathname;
   const route = `${request.method} ${path}`;
   if (route === "POST /code") return enter(request, response, flow);
+  if (route === "GET /mode") return json(response, 200, { recovery: flow.recovery });
   if (route === "GET /step" || route === "POST /confirm" || route === "POST /keep-expiry") {
     if (!flow.allows(/^Bearer ([\w-]+)$/.exec(request.headers.authorization ?? "")?.[1])) return end(response, 401);
     if (route === "POST /confirm") return confirm(request, response, flow);
@@ -90,7 +91,7 @@ async function answer(request: IncomingMessage, response: ServerResponse, flow: 
 async function enter(request: IncomingMessage, response: ServerResponse, flow: SetupFlow): Promise<void> {
   const { code } = ((await bodyOf(request)) ?? {}) as { code?: unknown };
   if (typeof code !== "string") return end(response, 400);
-  const entry = flow.enter(code);
+  const entry = await flow.enter(code);
   if ("token" in entry) return json(response, 200, { token: entry.token });
   if (entry.refused === "locked") return json(response, 429, { retryIn: entry.retryIn });
   end(response, 403);

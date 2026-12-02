@@ -12,6 +12,10 @@ export function mayflyAt(socketPath = `/run/user/${process.getuid?.() ?? 0}/mayf
       const answer = (await ask(socketPath, "GET", "/owner-paired").catch(() => undefined)) as { paired?: boolean } | undefined;
       return answer?.paired === true;
     },
+    async recoveryWorks(code) {
+      const answer = (await ask(socketPath, "POST", "/recovery-works", { code }).catch(() => undefined)) as { works?: boolean } | undefined;
+      return answer?.works === true;
+    },
   };
 }
 
@@ -25,9 +29,9 @@ export function pairingFrom(answer: unknown): { readonly url: string; readonly e
   return undefined;
 }
 
-function ask(socketPath: string, method: string, path: string): Promise<unknown> {
+function ask(socketPath: string, method: string, path: string, body?: object): Promise<unknown> {
   return new Promise((resolve, reject) => {
-    const asked = request({ socketPath, method, path, timeout: 30_000 }, (response) => {
+    const asked = request({ socketPath, method, path, timeout: 30_000, ...(body === undefined ? {} : { headers: { "content-type": "application/json" } }) }, (response) => {
       let text = "";
       response.setEncoding("utf8").on("data", (chunk: string) => (text += chunk));
       response.on("end", () => {
@@ -40,6 +44,6 @@ function ask(socketPath: string, method: string, path: string): Promise<unknown>
     });
     asked.on("timeout", () => asked.destroy(new Error("Mayfly didn't answer")));
     asked.on("error", reject);
-    asked.end();
+    asked.end(body === undefined ? undefined : JSON.stringify(body));
   });
 }

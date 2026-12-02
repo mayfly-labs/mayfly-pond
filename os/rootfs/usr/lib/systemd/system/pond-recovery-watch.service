@@ -1,0 +1,25 @@
+[Unit]
+Description=Open the Pond's page for the recovery code when it is signed out of Tailscale
+# After setup, nothing listens on the home network: unless the box falls off its tailnet. recovery-watch.mts starts
+# pond-recovery.service then, and stops it once the box is back.
+After=tailscaled.service
+
+[Service]
+ExecStart=/usr/bin/node-24 /usr/lib/pond/recovery-watch.mts
+Restart=always
+RestartSec=10
+# Root, to start and stop a unit and to read Tailscale. It writes only the flag the units that need pond.local look for. Not
+# NoNewPrivileges: the Tailscale CLI may enter an SELinux domain of its own.
+RuntimeDirectory=pond
+RuntimeDirectoryPreserve=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

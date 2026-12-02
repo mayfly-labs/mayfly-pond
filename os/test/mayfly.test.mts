@@ -45,6 +45,32 @@ describe("what Mayfly says to setup", () => {
     }
   });
 
+  it("asks Mayfly whether a code is the owner's recovery code, which says only when it is", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "pond-mayfly-"));
+    const socket = join(dir, "control.sock");
+    const asked: string[] = [];
+    const server = createServer((request, response) => {
+      let text = "";
+      request.on("data", (chunk: Buffer) => (text += chunk.toString("utf8")));
+      request.on("end", () => {
+        asked.push(`${request.method} ${request.url} ${request.headers["content-type"]} ${text}`);
+        const { code } = JSON.parse(text) as { code: string };
+        response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ works: code === "RIGHT" }));
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(socket, resolve));
+    try {
+      const mayfly = mayflyAt(socket);
+      assert.equal(await mayfly.recoveryWorks("RIGHT"), true);
+      assert.equal(await mayfly.recoveryWorks("WRONG"), false);
+      assert.deepEqual(asked, ['POST /recovery-works application/json {"code":"RIGHT"}', 'POST /recovery-works application/json {"code":"WRONG"}']);
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()).closeAllConnections());
+      rmSync(dir, { recursive: true });
+    }
+    assert.equal(await mayflyAt(join(tmpdir(), "pond-no-such-socket")).recoveryWorks("RIGHT"), false);
+  });
+
   it("is starting, as far as setup can tell, when nothing is on the socket", async () => {
     const mayfly = mayflyAt(join(tmpdir(), "pond-no-such-socket"));
 

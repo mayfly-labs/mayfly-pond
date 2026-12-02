@@ -10,16 +10,16 @@ const PAGE = new URL("../rootfs/usr/lib/pond/page/", import.meta.url).pathname;
 const JOINED: TailnetState = { joined: true, account: "you@example.com", host: "pond.tail1a2b.ts.net", https: true, keyExpires: false };
 
 /** A setup page on a port of its own, with a stand-in for Tailscale and for Mayfly, and how many times it said setup was over. */
-async function start(net: TailnetState, mayfly: Partial<Mayfly> = {}, refuse: (address: string | undefined) => boolean = () => false) {
+async function start(net: TailnetState, mayfly: Partial<Mayfly> = {}, refuse: (address: string | undefined) => boolean = () => false, recovery = false) {
   const box = { net, paired: false, finished: 0 };
-  const flow = setupFlow(CODE, {
+  const flow = setupFlow(recovery ? null : CODE, {
     tailnet: { state: async () => box.net, join: async () => undefined, leave: async () => undefined },
-    mayfly: { ownerPairing: async () => ({ url: "https://pond.tail1a2b.ts.net:38099/#pair=code", expires: Date.now() + 300_000 }), ownerPaired: async () => box.paired, ...mayfly },
+    mayfly: { ownerPairing: async () => ({ url: "https://pond.tail1a2b.ts.net:38099/#pair=code", expires: Date.now() + 300_000 }), ownerPaired: async () => box.paired, recoveryWorks: async (code) => code === "RIGHT", ...mayfly },
   });
   const server: Server = setupServer(flow, { page: PAGE, watchMs: 20, refuse, onFinished: () => void (box.finished += 1) });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  const signIn = async () => ((await (await fetch(`${url}/code`, { method: "POST", body: JSON.stringify({ code: CODE }) })).json()) as { token: string }).token;
+  const signIn = async () => ((await (await fetch(`${url}/code`, { method: "POST", body: JSON.stringify({ code: recovery ? "RIGHT" : CODE }) })).json()) as { token: string }).token;
   return { box, url, signIn, stop: () => new Promise<void>((resolve) => server.close(() => resolve()).closeAllConnections()) };
 }
 
@@ -100,6 +100,19 @@ describe("the setup page's server", () => {
     await new Promise((resolve) => setTimeout(resolve, 100));
 
     assert.equal(box.finished, 1);
+  });
+
+  it("says which page it is, and as the recovery page takes Mayfly's recovery code, and is over once the box is back, with no one paired", async () => {
+    assert.deepEqual(await (await fetch(`${(await running(JOINED)).url}/mode`)).json(), { recovery: false });
+
+    const { url, signIn, box } = await running(JOINED, {}, () => false, true);
+    assert.deepEqual(await (await fetch(`${url}/mode`)).json(), { recovery: true });
+    assert.equal((await fetch(`${url}/code`, { method: "POST", body: JSON.stringify({ code: CODE }) })).status, 403);
+    const headers = { authorization: `Bearer ${await signIn()}` };
+    assert.equal(box.finished, 0);
+    await fetch(`${url}/confirm`, { method: "POST", headers, body: JSON.stringify({ yours: true }) });
+    assert.equal(((await (await fetch(`${url}/step`, { headers })).json()) as { step: string }).step, "done");
+    await eventually(() => box.finished > 0);
   });
 
   it("is not over for a box whose owner hasn't said the tailnet is theirs, and goes on looking after a failed look", async () => {

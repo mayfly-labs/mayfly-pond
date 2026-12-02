@@ -10,9 +10,12 @@ import { tailscale } from "./tailnet.mts";
 // Long enough for the page, if the owner's phone is still on it, to hear that setup is done before the page goes.
 const LINGER_MS = 5000;
 
-// systemd hands the code over as a credential: setup itself can read nothing of the box's.
-const code = (await readFile(join(process.env.CREDENTIALS_DIRECTORY ?? "", "setup-code"), "utf8")).trim();
+// A box signed out of its tailnet after setup runs this page again, for the owner's recovery code, which Mayfly checks:
+// pond-recovery.service says so. First setup's code comes from systemd as a credential: this can read nothing of the box's.
+const recovery = process.env.POND_RECOVERY === "1";
+const code = recovery ? null : (await readFile(join(process.env.CREDENTIALS_DIRECTORY ?? "", "setup-code"), "utf8")).trim();
 const flow = setupFlow(code, { tailnet: tailscale(), mayfly: mayflyAt() });
 
-// Done: the box marks setup done when this exits with 0, and takes the page and pond.local away.
+// Done: first setup's box marks setup done when this exits with 0, and takes the page and pond.local away. A recovered one has
+// nothing to mark: the box closes the page when it sees the tailnet is back.
 setupServer(flow, { page: new URL("page/", import.meta.url).pathname, onFinished: () => setTimeout(() => process.exit(0), LINGER_MS) }).listen(80);

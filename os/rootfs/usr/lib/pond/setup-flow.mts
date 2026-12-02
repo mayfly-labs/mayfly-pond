@@ -34,13 +34,20 @@ export interface Tailnet {
 export interface Mayfly {
   ownerPairing(): Promise<{ readonly url: string; readonly expires: number } | { readonly problem: string }>;
   ownerPaired(): Promise<boolean>;
+  /** Whether a code is the owner's recovery code, which this doesn't spend. */
+  recoveryWorks(code: string): Promise<boolean>;
 }
+
+/** Mayfly's own choice of port for its page, which nothing else on a Pond takes. */
+export const PAGE_PORT = 38099;
 
 export type Entry = { readonly token: string } | { readonly refused: "wrong" } | { readonly refused: "locked"; readonly retryIn: number };
 
 export interface SetupFlow {
+  /** Whether this is the page that takes the recovery code of a box signed out of its tailnet, not first setup's. */
+  readonly recovery: boolean;
   /** Trades the setup code for the token every other request needs. A new token ends the one before. */
-  enter(code: string): Entry;
+  enter(code: string): Promise<Entry>;
   /** Whether a request comes from whoever last brought the code. */
   allows(token: string | undefined): boolean;
   step(): Promise<Step>;
@@ -55,8 +62,14 @@ export interface SetupFlow {
   finished(): Promise<boolean>;
 }
 
-export function setupFlow(code: string, { tailnet, mayfly, now = Date.now }: { readonly tailnet: Tailnet; readonly mayfly: Mayfly; readonly now?: () => number }): SetupFlow {
-  const expected = hashOf(normal(code));
+/**
+ * First setup, with the code the box made, or, with no code, recovery: a box that fell off its tailnet, whose key expired or whose
+ * machine was removed, takes the owner's recovery code, which Mayfly checks, and joins a tailnet again. Recovery pairs nothing:
+ * the devices stay paired, and the apps and their data stay.
+ */
+export function setupFlow(code: string | null, { tailnet, mayfly, now = Date.now }: { readonly tailnet: Tailnet; readonly mayfly: Mayfly; readonly now?: () => number }): SetupFlow {
+  const recovery = code === null;
+  const expected = code === null ? undefined : hashOf(normal(code));
   let token: string | undefined;
   let wrong = 0;
   let lockedUntil = 0;
@@ -64,10 +77,12 @@ export function setupFlow(code: string, { tailnet, mayfly, now = Date.now }: { r
   let expiryKept = false;
   let pairing: { readonly url: string; readonly expires: number } | undefined;
   return {
-    // The right code always works: it is 80 bits, so no one finds it by trying, and a lock that shut it out too would let any
-    // device on the home network keep the owner from setting up. Wrong codes are what's refused for a while.
-    enter(tried) {
-      if (timingSafeEqual(hashOf(normal(tried)), expected)) {
+    recovery,
+    // The right code always works: it is 80 bits, or 125 for a recovery code, so no one finds it by trying, and a lock that shut
+    // it out too would let any device on the home network keep the owner from setting up. Wrong codes are what's refused for a while.
+    async enter(tried) {
+      const right = expected !== undefined ? timingSafeEqual(hashOf(normal(tried)), expected) : await mayfly.recoveryWorks(tried).catch(() => false);
+      if (right) {
         wrong = 0;
         lockedUntil = 0;
         token = randomBytes(32).toString("base64url");
@@ -93,6 +108,8 @@ export function setupFlow(code: string, { tailnet, mayfly, now = Date.now }: { r
       if (confirmed !== net.account) return { step: "confirm", account: net.account };
       if (!net.https) return { step: "https" };
       if (net.keyExpires && !expiryKept) return { step: "expiry" };
+      // Recovery pairs nothing: devices paired before stay paired, so it is done once the box is back on a tailnet that does HTTPS.
+      if (recovery) return { step: "done", host: net.host, page: `https://${net.host}:${PAGE_PORT}/` };
       if (await mayfly.ownerPaired()) return { step: "done", host: net.host, page: pageOf(pairing) };
       if (pairing === undefined || pairing.expires - now() < FRESH_MS) {
         const offered = await mayfly.ownerPairing();
@@ -121,7 +138,7 @@ export function setupFlow(code: string, { tailnet, mayfly, now = Date.now }: { r
       if (confirmed === undefined) return false;
       const net = await tailnet.state();
       if (!net.joined || net.account !== confirmed || !net.https || (net.keyExpires && !expiryKept)) return false;
-      return mayfly.ownerPaired();
+      return recovery || mayfly.ownerPaired();
     },
   };
 }
