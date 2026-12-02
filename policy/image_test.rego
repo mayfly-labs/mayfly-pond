@@ -55,7 +55,16 @@ good := {
 		"etc/containers/policy.json": signed_policy,
 		"usr/lib/pond/sshd_config": shell_config,
 		"usr/lib/systemd/system/pond-shell.service": shell_unit,
+		"usr/lib/systemd/system/pond-install.service": install_unit,
 	},
+}
+
+install_unit := "[Unit]\nConditionKernelCommandLine=systemd.unit=pond-install.target\n\n[Service]\nExecStart=/usr/bin/node-24 /usr/lib/pond/installer.mts\n"
+
+test_the_installer_starts_on_the_sticks_boot_alone if {
+	refuses(with_text(image.install_unit, replace(install_unit, "ConditionKernelCommandLine=systemd.unit=pond-install.target", "")))
+	refuses(with_text(image.install_unit, concat("", [install_unit, "\n[Install]\nWantedBy=multi-user.target\n"])))
+	refuses(object.union(object.remove(good, ["text"]), {"text": object.remove(good.text, [image.install_unit])}))
 }
 
 shell_config := concat("\n", [

@@ -410,6 +410,21 @@ deny contains msg if {
 	msg := sprintf("%s must run sshd with the Pond's settings and the addresses shell.mts chose", [shell_unit])
 }
 
+# The USB installer
+
+install_unit := "usr/lib/systemd/system/pond-install.service"
+
+# It asks to erase disks, so it starts on the stick's boot alone, which names its target in the kernel's arguments.
+deny contains msg if {
+	not regex.match(`(?m)^ConditionKernelCommandLine=systemd\.unit=pond-install\.target$`, object.get(input.text, install_unit, ""))
+	msg := sprintf("%s must start only on the USB installer's boot", [install_unit])
+}
+
+deny contains msg if {
+	regex.match(`(?m)^\[Install\]`, object.get(input.text, install_unit, ""))
+	msg := sprintf("%s must not be one that can be turned on", [install_unit])
+}
+
 # What starts
 
 deny contains msg if {

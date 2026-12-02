@@ -1,0 +1,8 @@
+[Unit]
+Description=Install the Pond onto this computer's disk
+# What the USB installer's disk boots into, as its kernel arguments ask, in place of the Pond: no setup page, no network, no
+# updates, and nothing of Mayfly's.
+Requires=basic.target
+Wants=pond-install.service
+After=basic.target
+AllowIsolate=yes

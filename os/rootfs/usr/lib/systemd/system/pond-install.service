@@ -1,0 +1,19 @@
+[Unit]
+Description=Install the Pond onto a disk chosen on the screen
+# Only on the USB installer's boot, which names the target above in its kernel arguments: on a Pond that is installed, this
+# never starts.
+ConditionKernelCommandLine=systemd.unit=pond-install.target
+After=systemd-user-sessions.service
+
+[Service]
+# Once the boot has said what it has to say, so that it doesn't write over what is asked.
+Type=idle
+ExecStart=/usr/bin/node-24 /usr/lib/pond/installer.mts
+StandardInput=tty-force
+StandardOutput=tty
+StandardError=journal
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+Restart=always
+RestartSec=2
