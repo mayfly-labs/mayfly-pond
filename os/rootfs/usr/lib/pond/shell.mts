@@ -26,8 +26,14 @@ async function tailnetAddresses(): Promise<string[]> {
 
 const sources = list(process.env.POND_SHELL_SOURCES) ?? [...TAILNET_SOURCES];
 
+// Opening that fails fails the shell, which says why: a shell that runs and can't be reached is worse than one that says so.
+// Closing is for when it stops, and a rule that is already gone is no trouble.
 async function firewall(change: "--add-rich-rule" | "--remove-rich-rule"): Promise<void> {
-  for (const rule of firewallRules(sources)) await run("firewall-cmd", ["--quiet", `--zone=${ZONE}`, `${change}=${rule}`]).catch(() => undefined);
+  for (const rule of firewallRules(sources)) {
+    const done = run("firewall-cmd", [`--zone=${ZONE}`, `${change}=${rule}`]);
+    if (change === "--add-rich-rule") await done;
+    else await done.catch(() => undefined);
+  }
 }
 
 async function prepare(): Promise<void> {

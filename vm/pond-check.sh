@@ -100,6 +100,9 @@ shell_check() {
   done
   [[ "$(runuser --user mayfly -- node-24 --eval 'console.log(JSON.parse(require("node:fs").readFileSync("/run/pond/status.json", "utf8")).shell.keys.length)')" == 1 ]] || failed "mayfly can't read that the shell is on, with one key"
   say "shell on, and status tells mayfly so"
+  say "shell rules $(firewall-cmd --zone=pond --list-rich-rules 2>&1 | tr '\n' ' ')"
+  journalctl --boot --no-pager --output cat --unit pond-shell.service | tail --lines 12 | sed 's/^/POND-CHECK shell journal: /'
+  say "shell zone $(firewall-cmd --get-active-zones 2>&1 | tr '\n' ' ')"
   listeners
   word shelled
 
