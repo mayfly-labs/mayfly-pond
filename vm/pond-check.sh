@@ -61,6 +61,18 @@ network_after_firewall() {
   say "network up after the firewall"
 }
 
+# When the night's update next switches, as systemd says it: "Thu 2026-12-03 03:00:00 JST".
+timer_time() { systemctl show --property=NextElapseUSecRealtime --value pond-update-apply.timer; }
+
+# Waits for the Pond's time zone to be the one given ($1), and the night's update to switch at 03:00 in it ($2 is its name there).
+timezone_is() {
+  for _ in $(seq 60); do
+    [[ "$(timedatectl show --property=Timezone --value)" == "$1" && "$(timer_time)" == *"03:00:00 $2" ]] && return
+    sleep 1
+  done
+  failed "the time zone is $(timedatectl show --property=Timezone --value), not $1, and the update switches at '$(timer_time)', not 03:00 $2"
+}
+
 # How long a Pond signed out of Tailscale waits before it opens its page for the recovery code, in seconds, from now on: a drop-in
 # in /etc, which a reboot keeps, and the watcher started again to read it.
 recovery_after() {
@@ -135,6 +147,10 @@ EOF
   # in /etc, which this boot and the next keep. The recovery step below makes it seconds, then a day again.
   recovery_after 86400
   word scanned
+  # The zone the phone gave, applied by root from the setup page's folder, with the night's update switching at 03:00 there, and
+  # the one it couldn't take left alone.
+  timezone_is Asia/Tokyo JST
+  say "timezone $(timedatectl show --property=Timezone --value), updates switch at $(timer_time)"
   touch /var/lib/pond/setup-done
   systemctl stop pond-setup.service
   listeners
@@ -178,6 +194,9 @@ else
   say "pod back after the reboot"
   systemctl is-active --quiet pond-setup.service && failed "the setup page runs after setup"
   systemctl is-active --quiet avahi-daemon.service && failed "pond.local is announced after setup"
+  # Kept in /var, and put back at boot even if a rollback took /etc back.
+  timezone_is Asia/Tokyo JST
+  say "timezone after the reboot $(timedatectl show --property=Timezone --value), updates switch at $(timer_time)"
   say "setup page $(systemctl is-active pond-setup.service)"
   say "mdns $(systemctl is-active avahi-daemon.service)"
   listeners
