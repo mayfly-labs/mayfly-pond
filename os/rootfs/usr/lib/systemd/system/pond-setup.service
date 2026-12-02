@@ -42,6 +42,8 @@ ExecStopPost=+/usr/bin/firewall-cmd --quiet --remove-service=http --remove-servi
 # The page ends itself with 0 only when a device of the owner's has paired, and only then is setup done.
 ExecStopPost=+/usr/bin/sh -c 'if [ "$EXIT_CODE" = exited ] && [ "$EXIT_STATUS" = 0 ]; then touch /var/lib/pond/setup-done && rm -f /etc/issue.d/pond.issue; fi'
 Restart=on-failure
+# What the page exits with when it is told to stop, which is no failure.
+SuccessExitStatus=143
 RestartSec=2
 
 [Install]

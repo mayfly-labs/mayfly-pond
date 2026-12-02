@@ -39,4 +39,6 @@ ExecStopPost=+/usr/bin/firewall-cmd --quiet --remove-service=http --remove-servi
 # again: whether it needs to is not proven, and it does no harm.
 ExecStopPost=+/usr/bin/sh -c 'if [ "$EXIT_CODE" = exited ] && [ "$EXIT_STATUS" = 0 ]; then runuser --user mayfly -- env XDG_RUNTIME_DIR="/run/user/$(id --user mayfly)" systemctl --user restart mayfly.service || true; fi'
 Restart=on-failure
+# What the page exits with when it is told to stop, which is no failure.
+SuccessExitStatus=143
 RestartSec=2

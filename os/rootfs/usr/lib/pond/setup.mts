@@ -16,6 +16,11 @@ const recovery = process.env.POND_RECOVERY === "1";
 const code = recovery ? null : (await readFile(join(process.env.CREDENTIALS_DIRECTORY ?? "", "setup-code"), "utf8")).trim();
 const flow = setupFlow(code, { tailnet: tailscale(), mayfly: mayflyAt() });
 
+// The unit gives this its own PID namespace, where it is init, and the kernel hands init no signal it has no handler for:
+// without one, stopping the page waits out the unit's timeout, a minute and a half, before it is killed. Not exit status 0, which
+// is how first setup says it is done: the unit takes 143 as a stop.
+process.once("SIGTERM", () => process.exit(143));
+
 // Done: first setup's box marks setup done when this exits with 0, and takes the page and pond.local away. A recovered one has
 // nothing to mark: the box closes the page when it sees the tailnet is back.
 // First setup's page also takes the zone the owner's phone gives, and leaves it in its own runtime folder, where only root's pond-timezone
