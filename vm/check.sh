@@ -141,6 +141,7 @@ said "update downloaded"
 said "pre-pull"
 said "state kept"
 said "restic"
+said "backups"
 said "images from other registries"
 
 step "Before setup, pond.local answers with the setup page"

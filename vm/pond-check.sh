@@ -180,6 +180,46 @@ restic_works() {
   say "restic backs a file up and restores it as mayfly: $(restic version | head --lines 1)"
 }
 
+# The night's backup, end to end: the Mayfly the Pond ships backs it up with restic to an S3 server, run here as a container of
+# mayfly's, when the timer's unit asks, and what it kept is restored and read. Where the backups go is written where Mayfly keeps it,
+# as its Settings would write it.
+backups_work() {
+  local s3='ghcr.io/versity/versitygw@sha256:8319a530d08d537426e2f855bae5280709795dc73a3f0c347973ef915d6343c5'
+  local data=/var/home/mayfly/.local/state/mayfly back=/var/home/mayfly/backup-back status staged
+  local -a unlock=(RESTIC_PASSWORD=a-backup-password-for-checks AWS_ACCESS_KEY_ID=pondcheck AWS_SECRET_ACCESS_KEY=pondchecksecret123)
+  as_mayfly podman run --detach --name pond-check-s3 --publish 127.0.0.1:7070:7070 --volume pond-check-s3:/data "$s3" \
+    --access pondcheck --secret pondchecksecret123 posix /data >/dev/null || failed "the S3 server didn't start"
+  for _ in $(seq 60); do
+    [[ "$(curl --silent --max-time 2 --output /dev/null --write-out '%{http_code}' http://127.0.0.1:7070/)" != 000 ]] && break
+    sleep 1
+  done
+  runuser --user mayfly -- node-24 --eval '
+    const fs = require("node:fs");
+    let secrets = { keys: {} };
+    try { secrets = JSON.parse(fs.readFileSync(process.argv[1], "utf8")); } catch {}
+    secrets.backup = { endpoint: "http://127.0.0.1:7070", bucket: "pond-check", accessKey: "pondcheck", secretKey: "pondchecksecret123", password: "a-backup-password-for-checks" };
+    fs.writeFileSync(process.argv[1], JSON.stringify(secrets), { mode: 0o600 });
+  ' "$data/secrets.json" || failed "couldn't tell Mayfly where to back up to"
+  systemctl start pond-backup.service || failed "pond-backup.service failed"
+  status="$(cat "$data/backup-status.json" 2>/dev/null)"
+  [[ "$status" == *'"problem":null'* ]] || failed "the night's backup didn't finish: ${status:-Mayfly wrote nothing}; $(journalctl --boot --no-pager --output cat _SYSTEMD_USER_UNIT=mayfly.service | grep backup | tail --lines 3)"
+  as_mayfly env "${unlock[@]}" restic --repo s3:http://127.0.0.1:7070/pond-check restore latest --target "$back" --quiet || failed "the backup couldn't be restored"
+  staged="$back$data/backup-staging"
+  [[ -s "$staged/secrets.json" && -d "$staged/records" ]] || failed "the backup holds neither the secrets nor the records: $(find "$back" -maxdepth 8 | head -20 | tr '\n' ' ')"
+  if grep --quiet --recursive pondchecksecret123 "$staged"; then failed "the backup holds what unlocks it"; fi
+  [[ ! -e "$data/backup-staging" ]] || failed "Mayfly left what it staged behind"
+  say "backups: Mayfly backed the Pond up to S3 when the timer's unit asked, and it restores, without what unlocks it"
+  as_mayfly podman rm --force --time 5 pond-check-s3 >/dev/null
+  as_mayfly podman volume rm pond-check-s3 >/dev/null
+  rm -rf "$back"
+  runuser --user mayfly -- node-24 --eval '
+    const fs = require("node:fs");
+    const { backup, ...rest } = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+    fs.writeFileSync(process.argv[1], JSON.stringify(rest), { mode: 0o600 });
+  ' "$data/secrets.json"
+  rm -f "$data/backup-status.json"
+}
+
 # What the update asks of Mayfly before it reboots: the state kept as it is, for an older Mayfly to put back after a rollback. Asked
 # on Mayfly's socket as the update does, and found in Mayfly's own folder, written by Mayfly, with its version.
 save_state_works() {
@@ -264,6 +304,7 @@ EOF
   prepull_works
   save_state_works
   restic_works
+  backups_work
   # What a VM shows on its screen, for vm/check.sh to set the Pond up with from outside: once the setup page answers, the code,
   # at pond.local and at the box's own address on the home network, which vm/appliance.sh can't read off the screen's picture.
   code="$(cat /var/lib/pond/setup-code)"
