@@ -287,7 +287,9 @@ jobs:
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule')
     needs: [checks, commits, image, vm, appliance]
     runs-on: ubuntu-24.04
-    # Only this job can sign, and one at a time, so beta moves in order.
+    # Only this job can sign, and one at a time, so beta moves in order. Its environment deploys from main alone: with the signing key
+    # among its secrets rather than the repository's, no other branch's workflow can read it.
+    environment: publish
     concurrency: publish
     permissions:
       contents: read
