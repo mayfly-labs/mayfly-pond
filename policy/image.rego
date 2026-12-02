@@ -262,7 +262,8 @@ shell_config := "usr/lib/pond/sshd_config"
 
 shell_unit := "usr/lib/systemd/system/pond-shell.service"
 
-# What sshd is held to when the owner turns the shell on: keys only, for root only, and no way to reach what is beyond the box.
+# What sshd is held to when the owner turns the shell on: keys only, for root and mayfly alone, and no way to reach what is beyond
+# the box.
 shell_settings := {
 	"PubkeyAuthentication yes",
 	"PasswordAuthentication no",
@@ -270,7 +271,7 @@ shell_settings := {
 	"PermitEmptyPasswords no",
 	"PermitRootLogin prohibit-password",
 	"AuthenticationMethods publickey",
-	"AllowUsers root",
+	"AllowUsers root mayfly",
 	"AllowTcpForwarding no",
 }
 

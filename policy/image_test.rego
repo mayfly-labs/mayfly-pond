@@ -65,7 +65,7 @@ shell_config := concat("\n", [
 	"PermitEmptyPasswords no",
 	"PermitRootLogin prohibit-password",
 	"AuthenticationMethods publickey",
-	"AllowUsers root",
+	"AllowUsers root mayfly",
 	"AllowTcpForwarding no",
 	"",
 ])

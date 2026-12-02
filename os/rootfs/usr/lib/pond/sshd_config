@@ -1,8 +1,9 @@
 # The owner's shell. pond-shell.service runs sshd with this and no other file, only while the owner has given a key, and only on the
-# addresses shell.mts finds on the tailnet. Keys only, for root only: a Pond has no other account to sign in to, and no password.
+# addresses shell.mts finds on the tailnet. Keys only, no password, and two accounts: root for the system, and mayfly, which runs the
+# apps, to look after them without being root. The owner's keys open both.
 HostKey /var/lib/pond/shell/ssh_host_ed25519_key
 AuthorizedKeysFile /var/lib/pond/shell/authorized_keys
-AllowUsers root
+AllowUsers root mayfly
 PermitRootLogin prohibit-password
 PubkeyAuthentication yes
 PasswordAuthentication no

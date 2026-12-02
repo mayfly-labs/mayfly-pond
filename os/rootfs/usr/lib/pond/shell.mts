@@ -1,6 +1,6 @@
 // The owner's shell, around sshd: pond-shell.service runs these. `prepare` makes the host key and says where sshd may listen, `open`
-// lets the tailnet through the firewall to it, and `close` takes that away. sshd itself is started by systemd, in its own SELinux
-// domain, with the options `prepare` leaves in /run/pond/shell.env. The owner's keys are put in place by control.mts.
+// lets the tailnet through the firewall to it and lets mayfly sign in beside root, and `close` takes both away. sshd itself is started
+// by systemd, in its own SELinux domain, with the options `prepare` leaves in /run/pond/shell.env. control.mts puts the keys in place.
 //
 // POND_SHELL_LISTEN and POND_SHELL_SOURCES, comma-separated, stand in for the tailnet's addresses and ranges. A VM that has no
 // tailnet sets them, to look at the shell from the home network it has; a Pond has no use for them, and only root can set them.
@@ -36,6 +36,22 @@ async function firewall(change: "--add-rich-rule" | "--remove-rich-rule"): Promi
   }
 }
 
+// mayfly, which runs the apps, can sign in while the shell is on, to look after them without being root, and at no other time. Set
+// here rather than in the image: sysusers leaves an account that exists as it is, so a Pond set up before would keep its nologin.
+async function mayflyShell(shell: "/bin/bash" | "/usr/sbin/nologin"): Promise<void> {
+  await run("usermod", ["--shell", shell, "mayfly"]);
+}
+
+async function open(): Promise<void> {
+  await firewall("--add-rich-rule");
+  await mayflyShell("/bin/bash");
+}
+
+// Both, whatever happens to either.
+async function close(): Promise<void> {
+  await Promise.all([firewall("--remove-rich-rule"), mayflyShell("/usr/sbin/nologin")]);
+}
+
 async function prepare(): Promise<void> {
   mkdirSync(SHELL, { recursive: true, mode: 0o755 });
   // Here and not in /etc, which a rollback puts back: the Pond's fingerprint stays the same for its owner.
@@ -52,8 +68,8 @@ async function prepare(): Promise<void> {
 try {
   const [command] = process.argv.slice(2);
   if (command === "prepare") await prepare();
-  else if (command === "open") await firewall("--add-rich-rule");
-  else if (command === "close") await firewall("--remove-rich-rule");
+  else if (command === "open") await open();
+  else if (command === "close") await close();
   else throw new Error("usage: shell.mts prepare|open|close");
 } catch (error) {
   console.error(`shell: ${error instanceof Error ? error.message : String(error)}`);
