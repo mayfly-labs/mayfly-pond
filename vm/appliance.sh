@@ -136,7 +136,9 @@ started=$SECONDS
 for waited in $(seq 60); do
   (( waited % 6 == 0 )) && echo "  waiting for the screen to say it waits for the home network ($((SECONDS - started))s)"
   words="$(look appliance-waiting.ppm)" || true
-  if [[ "$words" == *homenetwork* ]]; then
+  # By the line under the headline, which shows with the cable out alone: tesseract reads its plain letters well, and the bold
+  # ones above less so, "network" as "netuork".
+  if [[ "$words" == *Checkthenetworkcable* ]]; then
     waiting=true
     break
   fi
