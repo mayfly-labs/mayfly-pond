@@ -56,7 +56,15 @@ good := {
 		"usr/lib/pond/sshd_config": shell_config,
 		"usr/lib/systemd/system/pond-shell.service": shell_unit,
 		"usr/lib/systemd/system/pond-install.service": install_unit,
+		"usr/lib/pond/install-home/.config/containers/policy.json": json.marshal(image.install_policy_expected),
 	},
+}
+
+test_the_installers_policy_takes_nothing_from_elsewhere if {
+	wider := object.union(image.install_policy_expected, {"transports": {"docker": {"": [{"type": "insecureAcceptAnything"}]}}})
+	refuses(with_text(image.install_policy, json.marshal(wider)))
+	refuses(with_text(image.install_policy, json.marshal(object.union(image.install_policy_expected, {"default": [{"type": "insecureAcceptAnything"}]}))))
+	refuses(object.union(object.remove(good, ["text"]), {"text": object.remove(good.text, [image.install_policy])}))
 }
 
 install_unit := "[Unit]\nConditionKernelCommandLine=systemd.unit=pond-install.target\n\n[Service]\nExecStart=/usr/bin/node-24 /usr/lib/pond/installer.mts\n"

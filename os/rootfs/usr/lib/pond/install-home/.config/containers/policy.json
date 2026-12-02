@@ -1,0 +1,7 @@
+{
+  "default": [{ "type": "reject" }],
+  "transports": {
+    "oci": { "": [{ "type": "insecureAcceptAnything" }] },
+    "containers-storage": { "": [{ "type": "insecureAcceptAnything" }] }
+  }
+}

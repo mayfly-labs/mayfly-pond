@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { chosen, confirmed, described, offered, sameDisk, screens, sizeText, steps, UPDATES, WORD, type Disk } from "../rootfs/usr/lib/pond/installer-rules.mts";
+import { chosen, confirmed, COPY_HOME, described, offered, sameDisk, screens, sizeText, steps, UPDATES, WORD, type Disk } from "../rootfs/usr/lib/pond/installer-rules.mts";
 
 const disk = (over: Record<string, unknown>): Record<string, unknown> => ({ name: "nvme0n1", path: "/dev/nvme0n1", size: 256_060_514_304, model: "Samsung SSD 970", tran: "nvme", rm: false, ro: false, type: "disk", fstype: null, mountpoints: [null], ...over });
 const lsblk = (...blockdevices: Record<string, unknown>[]): string => JSON.stringify({ blockdevices });
@@ -94,5 +94,9 @@ describe("what the installer shows and runs", () => {
     assert.ok(install.args.includes("--enforce-container-sigpolicy"));
     assert.equal(install.args[install.args.indexOf("--target-imgref") + 1], UPDATES);
     assert.ok(!install.args.includes("--generic-image"));
+  });
+
+  it("eases the containers policy for the copy of its own image alone", () => {
+    assert.deepEqual(steps("/dev/nvme0n1").map((step) => step.env), [undefined, { HOME: COPY_HOME }, undefined]);
   });
 });

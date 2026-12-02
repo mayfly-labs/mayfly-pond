@@ -425,6 +425,23 @@ deny contains msg if {
 	msg := sprintf("%s must not be one that can be turned on", [install_unit])
 }
 
+install_policy := "usr/lib/pond/install-home/.config/containers/policy.json"
+
+# What the installer's copy of the running image is held to: a folder and Podman's own storage, both on the stick, and nothing
+# from anywhere else.
+install_policy_expected := {
+	"default": [{"type": "reject"}],
+	"transports": {
+		"oci": {"": [{"type": "insecureAcceptAnything"}]},
+		"containers-storage": {"": [{"type": "insecureAcceptAnything"}]},
+	},
+}
+
+deny contains msg if {
+	json.unmarshal(object.get(input.text, install_policy, "{}")) != install_policy_expected
+	msg := sprintf("%s must take what is already on the stick, and nothing else", [install_policy])
+}
+
 # What starts
 
 deny contains msg if {

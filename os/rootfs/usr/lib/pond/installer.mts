@@ -32,11 +32,11 @@ const ask = (screen: string): Promise<string> => keyboard.question(`${screen}  >
 const disks = async (): Promise<Disk[]> => offered((await run("lsblk", [...LSBLK])).stdout);
 
 /** Runs a step, showing what it says as it says it, and gives its last lines if it fails. */
-function runStep({ says, command, args, mayFail }: Step): Promise<readonly string[] | null> {
+function runStep({ says, command, args, env, mayFail }: Step): Promise<readonly string[] | null> {
   process.stdout.write(`\n  ${says}…\n`);
   return new Promise((resolve) => {
     const last: string[] = [];
-    const child = spawn(command, [...args], { stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(command, [...args], { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, ...env } });
     const heard = (data: Buffer): void => {
       process.stdout.write(data);
       process.stderr.write(data);

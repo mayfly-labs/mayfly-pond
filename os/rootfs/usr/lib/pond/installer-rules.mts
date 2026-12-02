@@ -6,6 +6,9 @@
 export const UPDATES = "ghcr.io/mayfly-labs/pond:stable";
 // A word whose letters sit on the same keys of QWERTY, QWERTZ and AZERTY keyboards, since the stick reads them as a US one.
 export const WORD = "delete";
+// A home folder whose containers policy the copy of the running image is held to, in place of the Pond's: bootc hands the
+// image over through a folder on the stick itself, which the Pond's policy, rightly, takes nothing from.
+export const COPY_HOME = "/usr/lib/pond/install-home";
 // Room for the system, an update beside it, and apps. A disk sold as 32 GB holds a little less.
 const SMALLEST = 30e9;
 
@@ -79,6 +82,8 @@ export interface Step {
   readonly says: string;
   readonly command: string;
   readonly args: readonly string[];
+  /** What the step has in its environment besides the installer's own. */
+  readonly env?: Readonly<Record<string, string>>;
   /** One that may find nothing to do, and fail for it. */
   readonly mayFail?: boolean;
 }
@@ -92,7 +97,7 @@ export function steps(disk: string): readonly Step[] {
   return [
     // Volumes of an earlier Linux, started by the boot, would hold the disk busy.
     { says: "Letting go of what is on the disk", command: "vgchange", args: ["--activate", "n"], mayFail: true },
-    { says: "Getting the Pond ready", command: "bootc", args: ["image", "copy-to-storage"] },
+    { says: "Getting the Pond ready", command: "bootc", args: ["image", "copy-to-storage"], env: { HOME: COPY_HOME } },
     {
       says: "Writing the Pond to the disk",
       command: "podman",

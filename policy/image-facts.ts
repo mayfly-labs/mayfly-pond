@@ -18,7 +18,7 @@ interface FileFact {
 const TYPES: Readonly<Record<string, string>> = { "-": "file", d: "directory", l: "symlink", h: "hardlink" };
 
 // The files the policy reads, and the folders it reads every file of.
-const TEXTS = ["etc/passwd", "etc/shadow", "etc/selinux/config", "etc/firewalld/firewalld.conf", "etc/subuid", "etc/subgid", "etc/containers/policy.json", "usr/lib/pond/sshd_config", "usr/lib/systemd/system/pond-shell.service", "usr/lib/systemd/system/pond-install.service"];
+const TEXTS = ["etc/passwd", "etc/shadow", "etc/selinux/config", "etc/firewalld/firewalld.conf", "etc/subuid", "etc/subgid", "etc/containers/policy.json", "usr/lib/pond/sshd_config", "usr/lib/systemd/system/pond-shell.service", "usr/lib/systemd/system/pond-install.service", "usr/lib/pond/install-home/.config/containers/policy.json"];
 const TEXT_FOLDERS = ["etc/firewalld/zones/", "etc/sudoers.d/", "usr/lib/bootc/kargs.d/", "usr/lib/firewalld/zones/pond", "usr/lib/sysusers.d/pond"];
 
 // A whole operating system lists more files than Node's default megabyte of output.
