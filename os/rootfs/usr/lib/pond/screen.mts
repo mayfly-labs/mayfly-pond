@@ -10,12 +10,14 @@ import { request, type RequestOptions } from "node:http";
 import { promisify } from "node:util";
 import { diskCheck, healthCheck, homeAddress, logoOf, screen, tailscaleCheck, timeOfDay, updatesCheck, type BootcStatus, type Check, type View } from "./screen-view.mts";
 import { tailnetState, type Status as TailscaleStatus } from "./tailnet.mts";
+import { parseFailed, stagedHasFailed } from "./update-guard.mts";
 
 const run = promisify(execFile);
 
 // Where things are on the box.
 const CODE = "/var/lib/pond/setup-code";
 const DONE = "/var/lib/pond/setup-done";
+const FAILED = "/var/lib/pond/failed-images";
 const ISSUE = "/etc/issue.d/pond.issue";
 const WELCOME = "/usr/lib/pond/welcome.ans";
 // Mayfly's own choice of port for its page, which nothing else on a Pond takes.
@@ -38,18 +40,25 @@ async function view(): Promise<View> {
   const page = tailnet.joined ? `https://${tailnet.host}:${PAGE_PORT}/` : null;
   const answering = await mayflyAnswers();
   const disk = await statfs("/var");
+  const bootc = JSON.parse((await output("bootc", ["status", "--format=json"])) || "{}") as BootcStatus;
   const checks: Check[] = [
     tailscaleCheck(status),
     answering ? { name: "Mayfly", light: "ok", text: "answering" } : { name: "Mayfly", light: "bad", text: "not answering yet" },
     healthCheck((await output("systemctl", ["show", "--property=ActiveState", "--value", "greenboot-healthcheck.service"])).trim()),
     updatesCheck(
-      JSON.parse((await output("bootc", ["status", "--format=json"])) || "{}") as BootcStatus,
+      bootc,
       timeOfDay(await output("systemctl", ["show", "--property=NextElapseUSecRealtime", "--value", "pond-update-apply.timer"])),
       (await output("systemctl", ["show", "--property=Result", "--value", "pond-update-download.service"])).trim() || "success",
+      stagedHasFailed(bootc, await failedImages()),
     ),
     diskCheck(disk.bavail * disk.bsize, disk.blocks * disk.bsize),
   ];
   return { setup: false, page, qr: page === null ? null : await qr(page), checks, lan };
+}
+
+/** The images that failed their health check on this Pond, which it never switches to again. */
+async function failedImages(): Promise<string[]> {
+  return readFile(FAILED, "utf8").then(parseFailed, () => []);
 }
 
 // In half blocks, light on the console's dark, with a margin of two modules. Medium error correction, for a camera.

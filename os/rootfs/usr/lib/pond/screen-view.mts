@@ -123,8 +123,8 @@ export function healthCheck(activeState: string): Check {
 /** The fields of `bootc status --format=json` the screen reads. */
 export interface BootcStatus {
   readonly status?: {
-    readonly booted?: { readonly image?: { readonly image?: { readonly image?: string }; readonly timestamp?: string | null } } | null;
-    readonly staged?: object | null;
+    readonly booted?: { readonly image?: { readonly image?: { readonly image?: string }; readonly imageDigest?: string; readonly timestamp?: string | null } } | null;
+    readonly staged?: { readonly image?: { readonly imageDigest?: string } } | null;
   };
 }
 
@@ -133,11 +133,12 @@ export interface BootcStatus {
  * version, which is the version of Fedora's image the Pond's is built on. `lastLook` is how systemd says the last look for an
  * update ended: "success", or why it failed. Not "up to date" when the Pond can't tell, or its last look found nothing out.
  */
-export function updatesCheck(bootc: BootcStatus, switchesAt: string | null, lastLook = "success"): Check {
+export function updatesCheck(bootc: BootcStatus, switchesAt: string | null, lastLook = "success", stagedFailed = false): Check {
   const booted = bootc.status?.booted?.image;
   const channel = booted?.image?.image?.split(":").at(-1) ?? "";
   const built = booted?.timestamp?.slice(0, 10);
   const running = [channel, built === undefined ? "" : `built ${built}`].filter((part) => part !== "").join(", ");
+  if (bootc.status?.staged && stagedFailed) return { name: "Updates", light: "wait", text: `${running} · skipping an update that failed on this Pond before` };
   if (bootc.status?.staged) return { name: "Updates", light: "wait", text: `${running} · an update waits${switchesAt === null ? "" : ` for ${switchesAt}`}` };
   if (running === "") return { name: "Updates", light: "wait", text: "waiting to hear what image this is" };
   if (lastLook !== "success") return { name: "Updates", light: "wait", text: `${running} · the last look for an update failed, so it tries again` };
