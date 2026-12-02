@@ -158,10 +158,11 @@ echo "the setup code works once typed, and a wrong one doesn't"
 # The phone says where it is, and the Pond's updates switch at 03:00 there. What isn't a zone's name is refused by the page, and a
 # name that is one and isn't in the database is ignored by the Pond, which keeps the zone it has.
 post_zone() { curl --silent --output /dev/null --write-out '%{http_code}' --header "authorization: Bearer $token" --data "{\"timezone\":\"$1\"}" http://pond.local/timezone; }
-[[ "$(post_zone Asia/Tokyo)" == 204 ]] || die "The page didn't take the phone's time zone"
 [[ "$(post_zone '../../etc/passwd')" == 400 ]] || die "The page took a time zone that is a path"
-sleep 5
 [[ "$(post_zone Mars/Base)" == 204 ]] || die "The page refused a name that looks like a zone's"
+# The last one is the zone: the Pond may take them in turn or only the last, and the first isn't one it can use.
+sleep 3
+[[ "$(post_zone Asia/Tokyo)" == 204 ]] || die "The page didn't take the phone's time zone"
 echo "the page takes the phone's time zone, and refuses what isn't a zone's name"
 # The page joins the box to a tailnet as Tailscale's operator, from its sandbox, and passes on the link Tailscale gives.
 for _ in $(seq 60); do

@@ -151,6 +151,15 @@ EOF
   # the one it couldn't take left alone.
   timezone_is Asia/Tokyo JST
   say "timezone $(timedatectl show --property=Timezone --value), updates switch at $(timer_time)"
+  # What the setup page's sandbox could write if it were fooled, or something else in it were: root takes none of it, and the
+  # zone stays.
+  for bad in 'Mars/Base' '../../etc/passwd' '/etc/shadow' "$(printf 'x%.0s' $(seq 200))"; do
+    printf '%s\n' "$bad" >/run/pond-setup/timezone
+    systemctl start pond-timezone.service
+    [[ "$(timedatectl show --property=Timezone --value)" == Asia/Tokyo ]] || failed "the Pond took '${bad:0:20}' for a time zone"
+  done
+  [[ "$(cat /var/lib/pond/timezone)" == Asia/Tokyo ]] || failed "the Pond's kept time zone changed to $(cat /var/lib/pond/timezone)"
+  say "timezone kept against names that aren't zones"
   touch /var/lib/pond/setup-done
   systemctl stop pond-setup.service
   listeners
