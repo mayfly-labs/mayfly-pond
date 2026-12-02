@@ -3,20 +3,20 @@ import assert from "node:assert/strict";
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
 import { setupFlow, type Mayfly, type TailnetState } from "../rootfs/usr/lib/pond/setup-flow.mts";
-import { setupServer } from "../rootfs/usr/lib/pond/setup-server.mts";
+import { onTailnet, setupServer } from "../rootfs/usr/lib/pond/setup-server.mts";
 
 const CODE = "K7QM-2XRV-9PDW-T4HB";
 const PAGE = new URL("../rootfs/usr/lib/pond/page/", import.meta.url).pathname;
 const JOINED: TailnetState = { joined: true, account: "you@example.com", host: "pond.tail1a2b.ts.net", https: true, keyExpires: false };
 
 /** A setup page on a port of its own, with a stand-in for Tailscale and for Mayfly, and how many times it said setup was over. */
-async function start(net: TailnetState, mayfly: Partial<Mayfly> = {}) {
+async function start(net: TailnetState, mayfly: Partial<Mayfly> = {}, refuse: (address: string | undefined) => boolean = () => false) {
   const box = { net, paired: false, finished: 0 };
   const flow = setupFlow(CODE, {
     tailnet: { state: async () => box.net, join: async () => undefined, leave: async () => undefined },
     mayfly: { ownerPairing: async () => ({ url: "https://pond.tail1a2b.ts.net:38099/#pair=code", expires: Date.now() + 300_000 }), ownerPaired: async () => box.paired, ...mayfly },
   });
-  const server: Server = setupServer(flow, { page: PAGE, watchMs: 20, onFinished: () => void (box.finished += 1) });
+  const server: Server = setupServer(flow, { page: PAGE, watchMs: 20, refuse, onFinished: () => void (box.finished += 1) });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   const signIn = async () => ((await (await fetch(`${url}/code`, { method: "POST", body: JSON.stringify({ code: CODE }) })).json()) as { token: string }).token;
@@ -49,6 +49,15 @@ describe("the setup page's server", () => {
     assert.equal(page.headers.get("cache-control"), "no-store");
     assert.equal((await fetch(`${url}/etc/passwd`)).status, 404);
     assert.equal((await fetch(`${url}/`, { method: "POST" })).status, 404);
+  });
+
+  it("answers nothing at the box's tailnet addresses, which are no business of the page's", async () => {
+    const { url } = await running(JOINED, {}, (address) => address === "127.0.0.1");
+
+    assert.equal((await fetch(`${url}/`)).status, 404);
+    assert.equal((await fetch(`${url}/code`, { method: "POST", body: JSON.stringify({ code: CODE }) })).status, 404);
+    for (const address of ["100.64.0.1", "100.101.102.103", "100.127.255.254", "::ffff:100.100.1.1", "fd7a:115c:a1e0::1", "FD7A:115C:A1E0:ab12::7"]) assert.equal(onTailnet(address), true, address);
+    for (const address of ["192.168.1.23", "100.63.255.255", "100.128.0.1", "10.0.0.5", "127.0.0.1", "::ffff:192.168.1.5", "fe80::1", "fd7a:115c:a1e1::1", undefined]) assert.equal(onTailnet(address), false, String(address));
   });
 
   it("takes the code, and answers nothing else without the token it gives", async () => {

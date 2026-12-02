@@ -26,10 +26,27 @@ export interface SetupServerOptions {
   /** Called once, when setup has run its course, whether or not the owner's phone is still on the page. */
   readonly onFinished: () => void;
   readonly watchMs?: number;
+  /** Whether a request came to an address the page must not answer on. By default, the box's own tailnet addresses. */
+  readonly refuse?: (localAddress: string | undefined) => boolean;
 }
 
-export function setupServer(flow: SetupFlow, { page, onFinished, watchMs = WATCH_MS }: SetupServerOptions): Server {
-  const server = createServer((request, response) => void answer(request, response, flow, page).catch(() => end(response, 500)));
+/**
+ * Whether an address is one of Tailscale's: 100.64.0.0/10, or fd7a:115c:a1e0::/48, in either family's form. The page is for the
+ * home network, and listens on every interface: once the box has joined the tailnet it would answer there too, though only
+ * with the code. It's no business of the tailnet's.
+ */
+export function onTailnet(address: string | undefined): boolean {
+  const bare = (address ?? "").toLowerCase().replace(/^::ffff:/, "");
+  const octets = /^(\d{1,3})\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/.exec(bare);
+  if (octets !== null) return Number(octets[1]) === 100 && Number(octets[2]) >= 64 && Number(octets[2]) <= 127;
+  return bare.startsWith("fd7a:115c:a1e0:");
+}
+
+export function setupServer(flow: SetupFlow, { page, onFinished, watchMs = WATCH_MS, refuse = onTailnet }: SetupServerOptions): Server {
+  const server = createServer((request, response) => {
+    if (refuse(request.socket.localAddress)) return void end(response, 404);
+    void answer(request, response, flow, page).catch(() => end(response, 500));
+  });
   // The box decides when setup is over, by asking Mayfly and Tailscale, not by the page being polled one last time: the owner's
   // phone leaves the page to open Mayfly, and on Android Tailscale's VPN may keep it from this address after that.
   let asking = false;
