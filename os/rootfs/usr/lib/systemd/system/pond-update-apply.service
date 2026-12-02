@@ -1,5 +1,7 @@
 [Unit]
 Description=Switch to the Pond's next image, if one was downloaded, and reboot into it
+# After the night's backup, which is asked an hour before: one still going is not cut short by the reboot.
+After=pond-backup.service
 
 [Service]
 Type=oneshot

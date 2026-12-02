@@ -8,13 +8,14 @@ package image
 
 max_size_mb := 2400
 
-# What the Pond adds to Fedora bootc: a firewall, automatic rollback, Node for Mayfly, Tailscale, and qrencode, which draws
-# the setup link as a QR code on the screen, with what they need. gpg-pubkey is the Fedora key dnf checked them against.
+# What the Pond adds to Fedora bootc: a firewall, automatic rollback, Node for Mayfly, Tailscale, restic, which backs it up, and
+# qrencode, which draws the setup link as a QR code on the screen, with what they need. gpg-pubkey is the Fedora key dnf checked them against.
 added_packages := {
 	"firewalld", "firewalld-filesystem", "python3-dbus", "python3-firewall", "python3-gobject-base", "python3-nftables",
 	"greenboot",
 	"nodejs24", "nodejs24-bin", "nodejs24-libs",
 	"qrencode", "qrencode-libs", "libpng",
+	"restic",
 	"tailscale",
 	"gpg-pubkey",
 }
@@ -36,6 +37,7 @@ enabled_by_the_pond := {
 	"system/multi-user.target.wants/pond-timezone.path",
 	"system/multi-user.target.wants/pond-timezone.service",
 	"system/multi-user.target.wants/tailscaled.service",
+	"system/timers.target.wants/pond-backup.timer",
 	"system/timers.target.wants/pond-update-apply.timer",
 	"system/timers.target.wants/pond-update-download.timer",
 	"system/ostree-finalize-staged.service.requires/greenboot-set-rollback-trigger.service",

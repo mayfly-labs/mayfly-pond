@@ -140,6 +140,7 @@ await "updates checked" 900
 said "update downloaded"
 said "pre-pull"
 said "state kept"
+said "restic"
 said "images from other registries"
 
 step "Before setup, pond.local answers with the setup page"

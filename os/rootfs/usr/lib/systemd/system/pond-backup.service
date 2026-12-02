@@ -1,0 +1,8 @@
+[Unit]
+Description=Ask Mayfly to back the Pond up
+
+[Service]
+Type=oneshot
+# Mayfly does the backing up, as only it can read what it keeps, and says whether there is anywhere to back up to. Mayfly with nothing set
+# up answers that, and an older Mayfly doesn't know how: neither is a failure of the Pond. Hours at most, for a first backup over a slow line.
+ExecStart=-/usr/bin/sh -c 'curl --silent --max-time 21600 --request POST --unix-socket "/run/user/$(id --user mayfly)/mayfly/control.sock" http://pond/backup'

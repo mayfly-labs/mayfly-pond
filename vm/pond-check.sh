@@ -162,6 +162,20 @@ recovery_after() {
   systemctl restart pond-recovery-watch.service
 }
 
+# The restic the image carries, as mayfly would run it: a repository made, a file backed up and restored whole. The repository is a
+# folder, as Mayfly's own is a bucket: what is tried here is that the program runs on an enforcing Pond, as its user.
+restic_works() {
+  local repository=/var/home/mayfly/restic-check restored
+  as_mayfly env RESTIC_PASSWORD=a-long-check-password restic --repo "$repository" init --quiet || failed "restic couldn't make a repository as mayfly"
+  printf 'what is backed up' | runuser --user mayfly -- tee /var/home/mayfly/restic-file >/dev/null
+  as_mayfly env RESTIC_PASSWORD=a-long-check-password restic --repo "$repository" backup --quiet /var/home/mayfly/restic-file || failed "restic couldn't back a file up as mayfly"
+  as_mayfly env RESTIC_PASSWORD=a-long-check-password restic --repo "$repository" restore latest --target /var/home/mayfly/restic-back --quiet || failed "restic couldn't restore it as mayfly"
+  restored="$(cat /var/home/mayfly/restic-back/var/home/mayfly/restic-file)"
+  [[ "$restored" == "what is backed up" ]] || failed "restic restored '$restored'"
+  rm -rf "$repository" /var/home/mayfly/restic-file /var/home/mayfly/restic-back
+  say "restic backs a file up and restores it as mayfly: $(restic version | head --lines 1)"
+}
+
 # What the update asks of Mayfly before it reboots: the state kept as it is, for an older Mayfly to put back after a rollback. Asked
 # on Mayfly's socket as the update does, and found in Mayfly's own folder, written by Mayfly, with its version.
 save_state_works() {
@@ -245,6 +259,7 @@ EOF
   updates_work
   prepull_works
   save_state_works
+  restic_works
   # What a VM shows on its screen, for vm/check.sh to set the Pond up with from outside: once the setup page answers, the code,
   # at pond.local and at the box's own address on the home network, which vm/appliance.sh can't read off the screen's picture.
   code="$(cat /var/lib/pond/setup-code)"

@@ -1,0 +1,11 @@
+[Unit]
+Description=Back the Pond up each night, before it updates
+
+[Timer]
+# An hour before the night's update at 03:00, in the Pond's own time zone, with some spread so Ponds don't ask their storage at once.
+# Not caught up after a box was off: the next night comes soon enough.
+OnCalendar=*-*-* 02:00
+RandomizedDelaySec=20min
+
+[Install]
+WantedBy=timers.target
