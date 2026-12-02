@@ -3,7 +3,7 @@
 ## Reporting a problem
 
 Please report a vulnerability in the Pond, or in the way it is built, signed or updated, privately: use
-[GitHub's private vulnerability reporting](https://github.com/mayfly-labs/mayfly-pond/security/advisories/new) on this
+[GitHub's private vulnerability reporting](https://github.com/mayfly-labs/pond/security/advisories/new) on this
 repository, not a public issue. It's one person's project, so expect a reply within a few days, not hours.
 
 A flaw in Mayfly itself belongs in [its repository](https://github.com/JGalego/mayfly).

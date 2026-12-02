@@ -30,5 +30,5 @@ RUN sed --in-place 's/^DefaultZone=.*/DefaultZone=pond/' /etc/firewalld/firewall
 ARG REVISION
 LABEL org.opencontainers.image.title="pond" \
       org.opencontainers.image.description="Pond: Fedora bootc with rootless Podman, Tailscale and Mayfly" \
-      org.opencontainers.image.source="https://github.com/mayfly-labs/mayfly-pond" \
+      org.opencontainers.image.source="https://github.com/mayfly-labs/pond" \
       org.opencontainers.image.revision="${REVISION}"

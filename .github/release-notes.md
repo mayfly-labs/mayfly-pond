@@ -6,8 +6,8 @@ To check what you downloaded:
 
 ```sh
 sha256sum --check pond.ova.sha256
-gh attestation verify pond.ova --repo mayfly-labs/mayfly-pond
+gh attestation verify pond.ova --repo mayfly-labs/pond
 cosign verify --new-bundle-format=false --insecure-ignore-tlog \
-  --key https://raw.githubusercontent.com/mayfly-labs/mayfly-pond/${GITHUB_REF_NAME}/os/rootfs/etc/pki/containers/pond.pub \
+  --key https://raw.githubusercontent.com/mayfly-labs/pond/${GITHUB_REF_NAME}/os/rootfs/etc/pki/containers/pond.pub \
   ghcr.io/mayfly-labs/pond:${VERSION}
 ```

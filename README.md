@@ -26,7 +26,7 @@ Mayfly Pond
 
 </div>
 
-A small box that stays on at home and runs [Mayfly](https://github.com/JGalego/mayfly), so a maker's apps keep answering when their laptop closes.
+Pond runs [Mayfly](https://github.com/JGalego/mayfly) on a spare computer that stays on at home, so a maker's apps keep answering after their laptop is shut.
 
 The operating system's image builds for x86_64 and aarch64, with Mayfly in it, and the x86_64 one boots in a VM and as an appliance for VirtualBox and VMware. Its setup page takes the owner from the code on the box's screen to their tailnet and their phone. [The design](docs/design.md) says what a Pond is, what is verified and what is still assumed.
 
@@ -41,7 +41,7 @@ The operating system's image builds for x86_64 and aarch64, with Mayfly in it, a
 
 You need a [Tailscale](https://tailscale.com) account with its app on your phone, and a computer that stays on at home, running VirtualBox or VMware, on Wi-Fi or Ethernet. The Pond asks for 2 CPUs, 4 GB of memory and a disk that grows to 64 GB as it fills.
 
-1. Download `pond.ova` from the [latest release](https://github.com/mayfly-labs/mayfly-pond/releases/latest), and import it.
+1. Download `pond.ova` from the [latest release](https://github.com/mayfly-labs/pond/releases/latest), and import it.
 2. Set its network adapter to **Bridged**, to the Wi-Fi or Ethernet your computer uses, so phones on the home network find `pond.local`, and start it.
 3. Scan the QR code on its screen with a phone on the same network, or open the address beside it, and follow the page: it joins the Pond to your tailnet, asks you to turn on HTTPS and turn off key expiry for the Pond in Tailscale's admin console, and pairs your phone with Mayfly. On Android, pause Tailscale until the Pond has joined.
 
