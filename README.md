@@ -31,7 +31,7 @@ Pond
 
 Pond runs [Mayfly](https://github.com/JGalego/mayfly) on a spare computer that stays on at home, so a maker's apps keep answering after their laptop is shut.
 
-The operating system's image builds for x86_64 and aarch64, with Mayfly in it, and the x86_64 one boots in a VM and as an appliance for VirtualBox and VMware. Its setup page takes the owner from the code on the box's screen to their tailnet and their phone. [The design](docs/design.md) says what a Pond is, what is verified and what is still assumed.
+The operating system's image builds for x86_64 and aarch64, with Mayfly in it, and the x86_64 one boots in a VM, as an appliance for VirtualBox and VMware, and from a USB installer onto a virtual PC's disk. Its setup page takes the owner from the code on the box's screen to their tailnet and their phone. [The design](docs/design.md) says what a Pond is, what is verified and what is still assumed.
 
 | Folder | What is in it |
 |---|---|
@@ -49,6 +49,17 @@ You need a [Tailscale](https://tailscale.com) account with its app on your phone
 3. Scan the QR code on its screen with a phone on the same network, or open the address beside it, and follow the page: it joins the Pond to your tailnet, asks you to turn on HTTPS and turn off key expiry for the Pond in Tailscale's admin console, and pairs your phone with Mayfly. On Android, pause Tailscale until the Pond has joined.
 
 When the page says the Pond is ready, nothing on it listens on your home network any more, and the screen shows where Mayfly is on your tailnet and how the Pond is doing.
+
+### Or on a PC of its own
+
+A used mini PC or thin client with an x86 processor makes a good Pond. **This is new: it has been tried in a virtual machine only, never yet on a real computer.** You need 4 GB of memory or more, a disk of 32 GB or more in the PC, Ethernet, a USB stick of 16 GB or more, and a screen and keyboard for the install. Releases after 0.1.6 carry the installer.
+
+1. Download `pond-installer.img.xz` from the [latest release](https://github.com/mayfly-labs/pond/releases/latest), and write it to the stick with [Raspberry Pi Imager](https://www.raspberrypi.com/software/) or [balenaEtcher](https://etcher.balena.io/), on Windows, macOS or Linux.
+2. Start the PC from the stick, in UEFI mode. Secure Boot is untested.
+3. Type the number of the disk to install onto, then `delete`. **Everything on that disk is erased.** Only disks inside the PC are listed, never a USB drive. The install needs no network.
+4. When it says the Pond is installed, take the stick out and press Enter. The screen shows the QR code: set the Pond up as above.
+
+### Looking after it
 
 **A shell, if you want to look inside.** A Pond is yours, so you can open a shell on it. It is off until you ask, and while it is off nothing listens. In Mayfly's Settings, under General, paste the public key of an SSH key from your computer, one a line, into Shell and turn it on. Then, from a computer on your tailnet, run `ssh root@` and the Pond's name for the whole Pond, or `ssh mayfly@` for your apps: that account runs them, so `podman ps` and `podman logs` work there without root. It takes keys only, no password, and listens on your tailnet and nowhere else. Settings shows the fingerprint of each key it takes, so you can see one you didn't give. Turn it off when you are done. The same page shows how the Pond is doing, and has Update now, Restart and Shut down.
 
@@ -82,6 +93,7 @@ vm/disk.sh             # makes out/pond.qcow2 from it
 vm/check.sh            # boots it, and checks it from inside and from its network
 vm/shell.sh            # boots it with a root shell on its console, to look around
 vm/disk.sh --appliance && vm/appliance.sh   # makes out/pond.ova, and boots it as VirtualBox would
+vm/disk.sh --installer && vm/installer.sh   # makes out/pond-installer.img.xz, installs from it onto a virtual PC's disk, and boots that
 ```
 
 ## Release it
@@ -92,7 +104,7 @@ Every push to `main` that passes CI publishes its image, signed, as `ghcr.io/may
 git tag v0.1.0 <commit> && git push origin v0.1.0
 ```
 
-The [release workflow](.github/workflows/release.yml) checks the commit's image carries the owner's signature, then ships that same image as `0.1.0` and as `stable`, which every Pond updates from, and attaches `pond.ova` to the release: the appliance CI made and booted from that very image, or one it makes and boots itself when CI no longer has it.
+The [release workflow](.github/workflows/release.yml) checks the commit's image carries the owner's signature, then ships that same image as `0.1.0` and as `stable`, which every Pond updates from, and attaches `pond.ova` and `pond-installer.img.xz` to the release: the appliance and the installer CI made and tried from that very image, or ones it makes and tries itself when CI no longer has them.
 
 ## What is checked
 
@@ -106,6 +118,7 @@ The image is safe only if it does what the design says and nothing else. So the 
 | Image, always: SELinux enforcing, and the firewall's default zone `pond`, which lets in `dhcpv6-client` alone | the same |
 | In a VM: the health check passes, and a pod is back after a reboot. Before setup, `pond.local` serves the setup page, which takes the right code and no other and offers Tailscale's sign-in, and only TCP 80 answers. Once setup is done nothing answers and `pond.local` no longer resolves, at once and after a reboot | [`vm/check.sh`](vm/check.sh), which scans every TCP port and the usual UDP ports from the Pond's network, over IPv4 and IPv6 |
 | As an appliance: it boots from a SATA disk with an Intel network card under BIOS, as VirtualBox runs it. With its network cable out, its screen says it waits for the home network and shows no code. With the cable in, it answers as `pond.local`, and its screen draws itself again with the setup address, its address on the home network, and a QR code that opens the setup page with a code it takes | [`vm/appliance.sh`](vm/appliance.sh), which keeps pictures of the screen, reads their words with `tesseract` and the QR code with `zbarimg`. `vm/check.sh` finds the address on the screen is the box's |
+| The USB installer: in a VM with a PC's UEFI firmware, an NVMe disk inside, a USB drive left plugged in and no network, it offers the disk inside alone, writes nothing when another word than `delete` is typed, installs once it is, and leaves the USB drive as it was. With the stick out, the installed Pond boots from the disk and is set up from the QR code on its screen | [`vm/installer.sh`](vm/installer.sh), which types at the VM's keyboard and reads its screen. [`image.rego`](policy/image.rego) keeps the installer to the stick's own boot, and pins the containers policy of its copy of its own image |
 | Updates: the box takes its image only when the owner's key signed it, and nothing else from any registry. In a VM it downloads the signed image its channel names, as its timer does, and finds an image from another registry refused | the image's container policy, which refuses by default and takes the Pond's image only signed, enforced at install, and held to it by `image.rego`; [`vm/pond-check.sh`](vm/pond-check.sh). CI checks each signature with `cosign` |
 | A Pond updates: it switches to a good image and stays, switches to one that fails its health check and rolls back, writes down the image that failed and skips it when it is staged again. Its time zone is its owner's phone's, and the update timer goes off at 03:00 there. A Pond signed out of Tailscale opens its page for the recovery code, takes no setup code and no wrong code, and closes it again | [`vm/update-check.sh`](vm/update-check.sh) boots it through two images built from the one under test, and [`vm/check.sh`](vm/check.sh) does the zone and the recovery page |
 | The owner's shell: off until a key is given, then a shell for that key alone, as root or as mayfly, no password, only port 22 and only until it is turned off. Signed in as mayfly, Podman sees the apps, and nothing of root's can be read. The root helper Mayfly asks takes three files and refuses a key with options, a private key and a link | [`vm/pond-check.sh`](vm/pond-check.sh) asks as Mayfly would, and [`vm/check.sh`](vm/check.sh) looks from the home network and logs in. The settings are pinned by [`image.rego`](policy/image.rego). A VM has no tailnet, so it can't show that the shell listens on the tailnet's addresses |
@@ -116,7 +129,7 @@ The image is safe only if it does what the design says and nothing else. So the 
 | The setup page, the screen, the recovery page and the update guard do what they say | `npm test`, which runs the setup page's server on a port of its own |
 | Shell scripts, TypeScript, commit messages | shellcheck, `tsc` with `strict`, Conventional Commits, no assistant trailers |
 
-Not yet: nothing has booted on a Pi, and the aarch64 image is built and held to policy but has never booted. The build isn't reproducible, since its packages are the day's Fedora. The owner has imported the appliance into VirtualBox on Windows and set it up, and nobody has into VMware. CI proves a Pond switches to an image and rolls back from a failing one, but not the 03:00 timer's own switch, and not that a recovered Pond joins a tailnet again, since CI has none: the recovery page is proven up to the code. There is no way yet to restore a backup onto a new box from Mayfly. No test has run on a real Pi, or a real phone.
+Not yet: nothing has booted on a Pi, and the aarch64 image is built and held to policy but has never booted. The build isn't reproducible, since its packages are the day's Fedora. The USB installer has run in a VM only: no physical PC, and nothing with Secure Boot on. The owner has imported the appliance into VirtualBox on Windows and set it up, and nobody has into VMware. CI proves a Pond switches to an image and rolls back from a failing one, but not the 03:00 timer's own switch, and not that a recovered Pond joins a tailnet again, since CI has none: the recovery page is proven up to the code. There is no way yet to restore a backup onto a new box from Mayfly. No test has run on a real Pi, or a real phone.
 
 ## License
 
