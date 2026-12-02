@@ -1,0 +1,102 @@
+#!/bin/bash
+# Runs inside the Pond at each boot of vm/update-check.sh, which hands it over as a systemd credential, and says what it finds on
+# the console, where vm/update-check.sh reads it. Which boot this is, it tells from the image that's booted and a step kept in /var:
+#   start  the Pond as built. It takes in two images from the VM's second disk, and switches to the good one;
+#   good   the good update stayed, its health check passed. It switches to the bad one, which fails its check;
+#   bad    boots of the bad image, which greenboot fails and reboots, and then rolls the Pond back to the good one, where it
+#          finds the bad image remembered, and that the night's update skips it.
+set -uo pipefail
+
+readonly STATE=/var/lib/pond-update-check
+readonly FAILED_IMAGES=/var/lib/pond/failed-images
+
+say() { echo "POND-UPDATE $*"; }
+
+failed() {
+  say "FAILED $*"
+  exit 1
+}
+
+# Which image this boot is of: what its test file says, or "original" for the one the check began with.
+kind() { cat /usr/lib/pond-test-kind 2>/dev/null || echo original; }
+
+# The digest bootc says is booted or staged ("booted", "staged"), or nothing.
+digest() {
+  bootc status --format=json | node-24 --eval \
+    'let text = ""; process.stdin.on("data", (chunk) => (text += chunk)).on("end", () => console.log(JSON.parse(text).status?.[process.argv[1]]?.image?.imageDigest ?? ""));' "$1"
+}
+
+# greenboot's verdict on this boot: its checks ran, and the boot counts as complete.
+health_check() {
+  for _ in $(seq 400); do
+    systemctl is-active --quiet boot-complete.target && break
+    systemctl is-failed --quiet greenboot-healthcheck.service && break
+    sleep 1
+  done
+  if ! systemctl is-active --quiet boot-complete.target; then
+    journalctl --boot --no-pager --unit greenboot-healthcheck.service | tail --lines 30
+    failed "the health check didn't pass"
+  fi
+}
+
+# Switches to an image in the machine's own storage, which is where the VM's second disk put them, and reboots into it.
+switch_to() {
+  say "switching to $1"
+  bootc switch --transport containers-storage "localhost/$1:latest" --apply || failed "bootc couldn't switch to $1"
+  # The reboot is on its way.
+  sleep 600
+  failed "the reboot into $1 never came"
+}
+
+mkdir --parents "$STATE"
+step="$(cat "$STATE/step" 2>/dev/null || echo start)"
+say "step $step, image $(kind)"
+
+case "$step" in
+  start)
+    [[ "$(kind)" == original ]] || failed "the first boot is of the $(kind) image"
+    health_check
+    say "original image $(digest booted)"
+    podman load --quiet --input /dev/disk/by-id/virtio-image >/dev/null || failed "the VM's second disk didn't load"
+    say "images loaded"
+    echo good >"$STATE/step"
+    switch_to pond-good
+    ;;
+  good)
+    [[ "$(kind)" == good ]] || failed "after switching to the good update, this boot is of the $(kind) image"
+    health_check
+    say "good update stayed, and its health check passed"
+    echo bad >"$STATE/step"
+    switch_to pond-bad
+    ;;
+  bad)
+    case "$(kind)" in
+      bad)
+        # greenboot fails this boot and reboots, until it has tried enough, and goes back.
+        boots=$(( $(cat "$STATE/bad-boots" 2>/dev/null || echo 0) + 1 ))
+        echo "$boots" >"$STATE/bad-boots"
+        say "bad boot $boots: its health check fails"
+        ;;
+      good)
+        health_check
+        say "rolled back from the bad update to the good one, after $(cat "$STATE/bad-boots" 2>/dev/null || echo 0) bad boots seen"
+        remembered="$(cat "$FAILED_IMAGES" 2>/dev/null)" || failed "the Pond didn't write down the image that failed"
+        [[ "$remembered" == sha256:* ]] || failed "the Pond wrote down '$remembered', not a digest"
+        [[ "$remembered" != "$(digest booted)" ]] || failed "the Pond wrote down the image it is on, which is good"
+        say "remembered that $remembered failed"
+        # As the night's download does: the bad image comes again, and the Pond must not switch to it.
+        bootc switch --transport containers-storage localhost/pond-bad:latest || failed "bootc couldn't stage the bad image again"
+        [[ "$(digest staged)" == "$remembered" ]] || failed "the staged image, $(digest staged), isn't the one that failed, $remembered"
+        allowed=0
+        node-24 /usr/lib/pond/failed-image.mts allow || allowed=$?
+        [[ "$allowed" -eq 3 ]] || failed "the Pond would switch to the image that failed, as failed-image.mts exited $allowed, not 3"
+        systemctl start pond-update-apply.service || failed "pond-update-apply.service failed, where it should have been skipped"
+        sleep 5
+        [[ "$(kind)" == good && "$(systemctl is-system-running)" != stopping ]] || failed "the Pond switched to the image that failed"
+        say "failed image not tried again"
+        ;;
+      *) failed "after the bad update, this boot is of the $(kind) image" ;;
+    esac
+    ;;
+  *) failed "unknown step $step" ;;
+esac
