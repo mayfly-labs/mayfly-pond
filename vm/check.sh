@@ -2,8 +2,9 @@
 # Boots out/pond.qcow2 on a home network of its own and proves what the design promises of a Pond:
 #   - its health check passes, and a pod comes back after a reboot;
 #   - before setup, pond.local answers with the setup page, and nothing else on the box can be reached;
-#   - once setup is done, nothing on the box can be reached from the home network at all, and so after a reboot.
-# Two boots: the check inside the Pond waits for word from here, at the home network's router, between steps.
+#   - once setup is done, nothing on the box can be reached from the home network at all, and so after a reboot;
+#   - with 4 GB, a model from Hugging Face runs on it, and nothing more can be reached.
+# Three boots: the check inside the Pond waits for word from here, at the home network's router, between steps.
 # It keeps a picture of the screen of the Pond once set up, in out/check-screen.ppm. Run it after vm/disk.sh.
 set -euo pipefail
 # shellcheck source=lib.sh
@@ -35,17 +36,19 @@ said_from_here() { mark="$(wc --lines <console.log)"; }
 # Starts the Pond on a copy of its disk, so the disk stays as it was built. The check that runs inside it goes in as
 # systemd credentials, through the VM's firmware.
 boot() {
+  local memory="${1:-2048}"
   [[ -e check.qcow2 ]] || qemu-img create -q -f qcow2 -b pond.qcow2 -F qcow2 check.qcow2
   rm -f /tmp/monitor
   mark="$(wc --lines <console.log)"
-  qemu-system-x86_64 -machine q35,accel=kvm -cpu host -smp 2 -m 2048 -display none \
+  qemu-system-x86_64 -machine q35,accel=kvm -cpu host -smp 2 -m "$memory" -display none \
     -chardev file,id=console,path=console.log,append=on -serial chardev:console \
     -monitor unix:/tmp/monitor,server=on,wait=off \
     -drive if=virtio,file=check.qcow2,cache=unsafe \
     -netdev tap,id=lan,ifname=pond,script=no,downscript=no -device virtio-net-pci,netdev=lan \
     -smbios "type=11,value=io.systemd.credential.binary:systemd.extra-unit.pond-check.service=$(base64 --wrap=0 /vm/pond-check.service)" \
     -smbios "type=11,value=io.systemd.credential.binary:systemd.unit-dropin.multi-user.target~pond-check=$(printf '[Unit]\nWants=pond-check.service\n' | base64 --wrap=0)" \
-    -smbios "type=11,value=io.systemd.credential.binary:pond-check=$(base64 --wrap=0 /vm/pond-check.sh)" &
+    -smbios "type=11,value=io.systemd.credential.binary:pond-check=$(base64 --wrap=0 /vm/pond-check.sh)" \
+    -smbios "type=11,value=io.systemd.credential.binary:pond-model-check=$(base64 --wrap=0 /vm/model-check.mts)" &
   qemu=$!
   # The Pond coming up, as it does, while the check inside it hasn't yet a word to say.
   follow console.log 'Reached target .*(Network is Online|Multi-User System)|Started .*(firewall|Network Manager|greenboot|Pond|Tailscale)|Reached target .*[Pp]ower|reboot: ' "$qemu"
@@ -286,6 +289,15 @@ echo "the pod is back, started by Podman with mayfly's session"
 said "timezone after the reboot"
 said "setup page"
 said "mdns"
+said "listens"
+reachable "" ""
+power_off
+
+# The 4 GB of the smallest Pond the design names: a model takes more than the apps do.
+step "With 4 GB, a model from Hugging Face runs on the Pond, as its owner asks from a device"
+boot 4096
+await "model runs on the Pond" 1800
+said "model"
 said "listens"
 reachable "" ""
 power_off

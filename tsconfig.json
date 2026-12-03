@@ -12,5 +12,5 @@
     "types": ["node"],
     "skipLibCheck": true
   },
-  "include": ["policy", "os/rootfs/usr/lib", "os/test"]
+  "include": ["policy", "os/rootfs/usr/lib", "os/test", "vm"]
 }

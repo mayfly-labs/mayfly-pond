@@ -7,6 +7,7 @@ Wants=network-online.target
 [Service]
 Type=oneshot
 LoadCredential=pond-check
+LoadCredential=pond-model-check
 ExecStart=/bin/bash %d/pond-check
 StandardOutput=journal+console
 StandardError=journal+console

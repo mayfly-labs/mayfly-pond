@@ -1,9 +1,10 @@
 #!/bin/bash
 # Runs inside the Pond at each boot of vm/check.sh, which hands it over as a systemd credential, and says what it finds
-# on the console, where vm/check.sh reads it. Two boots, kept track of in /var:
+# on the console, where vm/check.sh reads it. Three boots, kept track of in /var:
 #   1. the health check passes and a pod starts. The box waits while its network is looked at from outside, marks setup
 #      done, as the setup page will, waits again, and reboots;
-#   2. the pod is back, setup stays done, and the box waits a last time.
+#   2. the pod is back, setup stays done, and the box waits to be shut down;
+#   3. with the memory of the smallest Pond, a model runs on it.
 # vm/check.sh says when it has looked, at the home network's router.
 set -uo pipefail
 
@@ -144,6 +145,51 @@ backup_light_works() {
   rm -f "$file"
   screen_backups "None yet"
   say "backup light: the screen follows what Mayfly wrote of the last backup, and no link in its place"
+}
+
+# What Mayfly and the model's server logged, for when a model doesn't run.
+model_said() {
+  journalctl --boot --no-pager _SYSTEMD_USER_UNIT=mayfly.service | tail --lines 20
+  as_mayfly podman ps --all
+  as_mayfly podman logs --tail 30 mayfly.model-llama 2>&1
+}
+
+# A model from Hugging Face, run on the Pond by the Mayfly it ships, as the owner asks from a device of theirs: Mayfly downloads
+# it, runs it in Podman and has it write. A VM has no tailnet, so Mayfly is given a stand-in for Tailscale that says it is on one
+# and serves nothing, and the owner's device is a script that reaches the page on the box itself.
+model_runs() {
+  local home=/var/home/mayfly/model-check container=mayfly.model-llama online held published refused
+  online='{"BackendState":"Running","Self":{"DNSName":"pond.check.ts.net."},"CertDomains":["pond.check.ts.net"]}'
+  mkdir --parents "$home" /etc/systemd/user/mayfly.service.d
+  printf '%s\n' "$online" >"$home/status.json"
+  printf '%s\n' '#!/bin/sh' "[ \"\$1\" != status ] || cat $home/status.json" >"$home/tailscale"
+  cp "$CREDENTIALS_DIRECTORY/pond-model-check" "$home/model-check.mts"
+  chmod 755 "$home" "$home/tailscale"
+  chmod 644 "$home/model-check.mts" "$home/status.json"
+  printf '[Service]\nEnvironment=PATH=%s:/usr/bin\n' "$home" >/etc/systemd/user/mayfly.service.d/check.conf
+  for _ in $(seq 120); do
+    as_mayfly systemctl --user is-active --quiet mayfly.service && break
+    sleep 1
+  done
+  as_mayfly systemctl --user daemon-reload || failed "mayfly's units didn't reload"
+  as_mayfly systemctl --user restart mayfly.service || failed "Mayfly didn't restart"
+  if ! as_mayfly timeout 2400 node-24 "$home/model-check.mts" 2>&1 | while read -r line; do say "model: $line"; done; then
+    model_said
+    failed "the model didn't run"
+  fi
+
+  # The server that wrote that, as Mayfly keeps it: no root, nothing to write to, its memory limited, on loopback and nowhere else,
+  # and for nobody without its key.
+  held="$(as_mayfly podman inspect --format '{{.Config.User}} {{.HostConfig.ReadonlyRootfs}} {{.HostConfig.Memory}}' "$container")"
+  [[ "$held" =~ ^65534:65534\ true\ [1-9][0-9]+$ ]] || failed "the model's server is held as '$held'"
+  published="$(as_mayfly podman port "$container")"
+  [[ "$published" == "8080/tcp -> 127.0.0.1:18080" ]] || failed "the model's server is published as '$published'"
+  refused="$(curl --silent --max-time 30 --output /dev/null --write-out '%{http_code}' --header 'authorization: Bearer wrong' --header 'content-type: application/json' --data '{"messages":[{"role":"user","content":"hi"}]}' http://127.0.0.1:18080/v1/chat/completions)"
+  [[ "$refused" == 401 ]] || failed "the model's server gave $refused to a wrong key, not 401"
+  say "model: its server runs as $held bytes, on loopback alone, and refuses a wrong key"
+  say "model: it uses $(as_mayfly podman stats --no-stream --format '{{.MemUsage}}' "$container"), of $(awk '/^MemTotal/ { print $2 }' /proc/meminfo) kB the Pond has"
+  listeners
+  say "model runs on the Pond"
 }
 
 # greenboot's verdict on this boot: its checks ran, and the boot counts as complete.
@@ -439,7 +485,7 @@ EOF
   touch "$STATE/rebooted"
   say "rebooting"
   systemctl reboot
-else
+elif [[ ! -e "$STATE/model-next" ]]; then
   # Podman brings the pod back with mayfly's session, which may come up after this starts.
   for _ in $(seq 120); do
     [[ "$(pod_state)" == running ]] && break
@@ -457,5 +503,9 @@ else
   say "setup page $(systemctl is-active pond-setup.service)"
   say "mdns $(systemctl is-active avahi-daemon.service)"
   listeners
+  touch "$STATE/model-next"
+  sync
   say "ready after the reboot"
+else
+  model_runs
 fi
