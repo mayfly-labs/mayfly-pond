@@ -15,7 +15,7 @@ RUN dnf --assumeyes --setopt=install_weak_deps=False install firewalld greenboot
 COPY rootfs/ /
 
 # Mayfly for a Pond, as its own CI built, signed and attested it: `cosign verify` and `gh attestation verify` check it.
-COPY --from=ghcr.io/jgalego/mayfly-pond@sha256:67e4f3343150871a9879b27f399d08b4255a6363409d43dfe517e2f1a10d6406 /mayfly /usr/lib/mayfly
+COPY --from=ghcr.io/jgalego/mayfly-pond@sha256:883eebb3730aad1a4c33f3571462e3dc8e4a8c1cc73a424ba6bed6ed2b52b3c7 /mayfly /usr/lib/mayfly
 
 # Avahi starts with the setup page, not at boot. bootc's own timer would reboot the box whenever it found an update: the
 # Pond's download during the day and switch at night. The other one tells Fedora's mirrors every week that this system exists.
