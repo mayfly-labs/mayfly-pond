@@ -4,7 +4,7 @@ Status, 2026-12-02: agreed on 2026-11-30. The image builds for both architecture
 
 A Pond is a small box that stays on at home and runs Mayfly, so a maker's apps keep answering when their laptop closes. It runs the same Mayfly and the same app contract as a laptop, so an app moves between a laptop, a Pond and Enterprise unchanged. A Pi has no screen, and the appliance has the screen of its VM: the owner sets either up and uses it from their phone.
 
-The first product is an image people put on hardware of their own: a used mini PC or thin client, from a [USB installer](#on-a-pc), or the same image as an appliance for VirtualBox or VMware, for people with a computer that's on anyway. A Raspberry Pi 5 with an NVMe SSD was the first aim, and waits since 2026-12-02: Pis cost far more than they did, and there is none here to try one on. Models stay the owner's choice, a cloud key or an OpenAI-compatible endpoint elsewhere at home, never on the box.
+The first product is an image people put on hardware of their own: a used mini PC or thin client, from a [USB installer](#on-a-pc), or the same image as an appliance for VirtualBox or VMware, for people with a computer that's on anyway. A Raspberry Pi 5 with an NVMe SSD was the first aim, and waits since 2026-12-02: Pis cost far more than they did, and there is none here to try one on. Models are the owner's choice: a cloud key, an OpenAI-compatible endpoint elsewhere at home, or [a model on the box](#models-on-the-box), which is not built yet.
 
 ## On the box
 
@@ -222,6 +222,15 @@ An x86_64 computer with UEFI, 4 GB of memory, a disk of 32 GB or more and Ethern
 - **After it.** The owner takes the stick out, and the Pond starts from the PC's disk and shows its setup QR code, as the appliance does. A PC has a screen, so `pond-flash` isn't needed for it: it would be for setting one up with no screen at all.
 - **UEFI only.** A stick started the old way, as BIOS, says so and installs nothing. Secure Boot is untested.
 
+## Models on the box
+
+*Not built yet.*
+
+- **What:** the owner picks a model from Hugging Face in Mayfly, and Mayfly downloads it and runs it on the box. There is no model server to install or set up.
+- **Where it's built:** in Mayfly, so a laptop gets it too. This repo pins what Mayfly runs the model with.
+- **Memory:** a model takes more than the apps do, so the box offers only the models that fit beside them. A Pond's 4 GB leaves room for none that is 5 GB, the size of a 7B model.
+- **Speed:** a mini PC runs a model on its CPU. How long an app takes to write there is unmeasured.
+
 ## Hardware
 
 A Raspberry Pi 5 Model B, an M.2 HAT and an NVMe SSD, on Ethernet. Flashing the SSD from a computer takes a USB enclosure for it.
@@ -244,7 +253,6 @@ At their limits, an app takes 384 MiB (the app 256, its two proxies 64 each), De
 | A Tailscale auth key written by `pond-flash` | Nothing on the LAN at all, but setup moves to the computer and the key sits on the boot partition | later, as an option |
 | HTTPS on the LAN, self-signed | The phone warns, and the owner learns to click through | no |
 | Tailscale from its own repository | Its package is two releases ahead of Fedora's, 1.104 against 1.102, and Tailscale is the box's front door. But it's a second source of packages to trust | not yet. Worth another look |
-| A model on the box | A Pi can't run a useful one | no |
 
 ## Verified and assumed
 
@@ -334,6 +342,7 @@ Made on 2026-11-30, and after where dated.
 | Does a wrong setup code lock out the right one? (2026-12-01) | No | The code is 80 bits, so the lock stopped no guess and let any device on the home network keep the owner from setting up. Wrong codes are refused for a minute after five |
 | May the owner go on past a key that expires? (2026-12-01) | Yes, with a button that says what it costs | Setup waited for nothing if Tailscale's status never said the key was safe, and the owner knows their tailnet |
 | What does the container policy accept by default? (2026-12-01) | Nothing | bootc won't update otherwise. Mayfly's pulls keep an accepting policy in mayfly's home |
+| May a model run on the box? (2026-12-03) | Yes, where it fits | The first design said never, because a Pi can't run a useful one. The first Ponds are PCs, which can have the memory for one, and a model at home keeps requests and code there |
 
 ## Plan
 
@@ -349,3 +358,4 @@ Made on 2026-11-30, and after where dated.
 10. The Pond's time zone is done, from the owner's phone at setup. The Pond section of the owner page is done: its lights, Update now, restart, shut down and the shell. Still to do there: the update's time and channel, pausing updates, and the zone.
 11. The USB installer for a PC's own disk is done, tried in a VM on 2026-12-02. Still to do: a physical PC, and one with Secure Boot on. Then `pond-flash`, for a PC with no screen. An aarch64 appliance for Macs with Apple Silicon, which gives the aarch64 image its first boot. GitHub's arm64 runners have no KVM, so CI would boot it emulated, slowly, or it is booted on a Mac by hand. The Pi disk image waits, with no Pi to try it on.
 12. Smaller: the publish job runs in a `publish` environment that deploys from `main` alone; the signing key is still a repository secret until the owner moves it there. A sign-in with Headscale is not the small step it looked: the Pond's HTTPS comes from Tailscale Serve's certificates, which another control server doesn't give. Not to do: clearing out the `ci-` tags, which are the children of the published image lists, and deleting one breaks an image a Pond would pull.
+13. [Models on the box](#models-on-the-box), once Mayfly runs them.
